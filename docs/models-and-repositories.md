@@ -151,7 +151,28 @@ let total = repo.count().await?;
 
 ## Transactions
 
-M1 supports single-model transactions through `SqlxRepository::transaction`:
+Use `ControllerContext::transaction` for multi-model transactions. The closure
+receives a [`SqlxTransaction`] context and can call repository methods directly
+on it:
+
+```rust
+ctx.transaction(async |tx| {
+    let mut post = Post { id: 0, title: "A".to_string(), body: "B".to_string() };
+    tx.insert(&mut post).await?;
+
+    let mut tag = Tag { id: 0, post_id: post.id, name: "rust".to_string() };
+    tx.insert(&mut tag).await?;
+
+    Ok(post)
+})
+.await?;
+```
+
+If the closure returns `Err`, the transaction is rolled back automatically;
+otherwise it is committed. The returned value is passed through on `Ok`.
+
+Single-model transactions are still available through
+`SqlxRepository::transaction`:
 
 ```rust
 let mut repo = ctx.repository::<Post>();
@@ -169,9 +190,6 @@ repo.transaction(|tx| {
 })
 .await?;
 ```
-
-If the closure returns `Err`, the transaction rolls back. Multi-model /
-`UnitOfWork` transactions are planned for M2.
 
 ## Migrations
 

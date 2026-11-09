@@ -137,14 +137,13 @@ impl<'db, T: SqlxModel> SqlxRepository<'db, T> {
         };
 
         let mut tx = pool.begin().await?;
-        let mut tx_repo = SqlxTxRepository {
-            tx: &mut tx,
-            _phantom: PhantomData,
-        };
+        let mut tx_repo = SqlxTxRepository::new(&mut tx);
 
         let result = f(&mut tx_repo).await;
         if result.is_ok() {
             tx.commit().await?;
+        } else {
+            tx.rollback().await?;
         }
 
         result
@@ -253,14 +252,82 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 }
 
+/// A transaction context that can spawn repositories for any model type.
+///
+/// Passed to the closure given to [`ControllerContext::transaction`] and
+/// [`SqlxRepository::transaction`]. In M1 this only supports SQLite.
+pub struct SqlxTransaction<'tx> {
+    tx: &'tx mut sqlx::Transaction<'static, sqlx::Sqlite>,
+}
+
+impl<'tx> SqlxTransaction<'tx> {
+    /// Create a new transaction context from an active SQLx transaction.
+    pub(crate) fn new(tx: &'tx mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Self {
+        Self { tx }
+    }
+
+    /// Return a repository for the given model type backed by this transaction.
+    ///
+    /// Because the repository borrows the transaction mutably, only one
+    /// repository can be held at a time. For multi-model work, prefer the
+    /// inherent methods [`insert`](Self::insert), [`find_by_id`](Self::find_by_id),
+    /// etc., which create short-lived repositories automatically.
+    pub fn repository<T: SqlxModel>(&mut self) -> SqlxTxRepository<'_, T> {
+        SqlxTxRepository::new(self.tx)
+    }
+
+    /// Find a record by its primary key inside this transaction.
+    pub async fn find_by_id<T: SqlxModel>(&mut self, id: T::Id) -> Result<Option<T>, DbError> {
+        self.repository::<T>().find_by_id(id).await
+    }
+
+    /// Return a paginated list of records inside this transaction.
+    pub async fn find_all<T: SqlxModel>(
+        &mut self,
+        pagination: Option<Pagination>,
+    ) -> Result<Paginated<Vec<T>>, DbError> {
+        self.repository::<T>().find_all(pagination).await
+    }
+
+    /// Insert a new record inside this transaction.
+    pub async fn insert<T: SqlxModel>(&mut self, model: &mut T) -> Result<(), DbError> {
+        self.repository::<T>().insert(model).await
+    }
+
+    /// Update an existing record inside this transaction.
+    pub async fn update<T: SqlxModel>(&mut self, model: &T) -> Result<(), DbError> {
+        self.repository::<T>().update(model).await
+    }
+
+    /// Delete a record inside this transaction.
+    pub async fn delete<T: SqlxModel>(&mut self, model: &T) -> Result<(), DbError> {
+        self.repository::<T>().delete(model).await
+    }
+
+    /// Return the total number of records inside this transaction.
+    pub async fn count<T: SqlxModel>(&mut self) -> Result<i64, DbError> {
+        self.repository::<T>().count().await
+    }
+}
+
 /// A repository that executes queries against a single SQLx transaction.
 ///
-/// Returned by [`SqlxRepository::transaction`]. In M1 this type is only
-/// available for SQLite and only supports the same model as the parent
-/// repository.
+/// Returned by [`SqlxRepository::transaction`] and
+/// [`SqlxTransaction::repository`]. In M1 this type is only available for
+/// SQLite and only supports the same model as the parent repository.
 pub struct SqlxTxRepository<'tx, T: SqlxModel> {
     tx: &'tx mut sqlx::Transaction<'static, sqlx::Sqlite>,
     _phantom: PhantomData<T>,
+}
+
+impl<'tx, T: SqlxModel> SqlxTxRepository<'tx, T> {
+    /// Create a new transaction repository from an active SQLx transaction.
+    fn new(tx: &'tx mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Self {
+        Self {
+            tx,
+            _phantom: PhantomData,
+        }
+    }
 }
 
 impl<T: SqlxModel> SqlxTxRepository<'_, T> {
