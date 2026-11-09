@@ -18,6 +18,7 @@ pub mod controller;
 pub mod csrf;
 pub mod db;
 pub mod error;
+pub mod jobs;
 pub mod model;
 pub mod repository;
 pub mod session;
@@ -30,6 +31,7 @@ pub use config::{Config, ConfigError, Environment};
 pub use controller::Controller;
 pub use db::{Database, DbError, Dialect};
 pub use error::Error;
+pub use jobs::{Job, JobError, JobRegistry, Perform, QueueConfig, WorkerPool};
 pub use model::{Model, ModelError};
 pub use peninsular_macros::{CrudModel, embed_views};
 pub use repository::{

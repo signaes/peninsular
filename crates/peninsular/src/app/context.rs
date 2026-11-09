@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::db::{Database, DbError};
+use crate::jobs::Job;
 use crate::repository::{SqlxModel, SqlxRepository, SqlxTransaction};
 use crate::session::Session;
 use crate::view::View;
@@ -52,6 +53,20 @@ impl ControllerContext {
     /// database handle.
     pub fn repository<T: SqlxModel>(&self) -> SqlxRepository<'_, T> {
         SqlxRepository::new(&self.db)
+    }
+
+    /// Enqueue a background job on its default queue.
+    pub async fn enqueue<J: Job>(&self, job: J) -> Result<i64, crate::Error> {
+        crate::jobs::enqueue(&self.db, job)
+            .await
+            .map_err(|err| crate::Error::Job(err.to_string()))
+    }
+
+    /// Enqueue a background job onto a specific queue.
+    pub async fn enqueue_on<J: Job>(&self, queue_name: &str, job: J) -> Result<i64, crate::Error> {
+        crate::jobs::enqueue_on(&self.db, queue_name, job)
+            .await
+            .map_err(|err| crate::Error::Job(err.to_string()))
     }
 
     /// Return a clone of the underlying database handle.

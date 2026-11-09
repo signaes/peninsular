@@ -75,6 +75,9 @@ pub struct Config {
 
     /// Default number of records per page when paginating results.
     pub default_per_page: u32,
+
+    /// Background job worker-pool configuration.
+    pub jobs: crate::jobs::QueueConfig,
 }
 
 /// Errors that can occur while loading configuration.

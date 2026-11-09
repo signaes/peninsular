@@ -1,6 +1,7 @@
 //! Proc macros for the `peninsular` web framework.
 
 mod embed_views;
+mod job;
 
 use proc_macro::TokenStream;
 use quote::quote;
@@ -19,6 +20,23 @@ use quote::quote;
 #[proc_macro]
 pub fn embed_views(input: TokenStream) -> TokenStream {
     embed_views::expand(input)
+}
+
+/// Derive macro implementing the `peninsular::Job` trait for a background job.
+///
+/// The struct must implement `serde::Serialize` and `serde::Deserialize`. The
+/// job type name defaults to the struct name; use `#[job(name = "...")]` to
+/// override it. `#[job(queue = "...")]` and `#[job(max_attempts = N)]` are
+/// also supported.
+///
+/// ```ignore
+/// #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, peninsular::Job)]
+/// #[job(queue = "default", max_attempts = 5)]
+/// struct SendEmail { to: String }
+/// ```
+#[proc_macro_derive(Job, attributes(job))]
+pub fn derive_job(input: TokenStream) -> TokenStream {
+    job::expand(input)
 }
 
 /// Derive macro generating model metadata and SQLx bindings for a Peninsular

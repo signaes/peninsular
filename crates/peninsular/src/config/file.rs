@@ -10,6 +10,7 @@ pub(crate) struct ConfigFile {
     pub(crate) database: Option<DatabaseConfig>,
     pub(crate) views: Option<ViewsConfig>,
     pub(crate) sessions: Option<SessionsConfig>,
+    pub(crate) jobs: Option<JobsConfig>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -40,4 +41,12 @@ pub(crate) struct ViewsConfig {
 pub(crate) struct SessionsConfig {
     pub(crate) secret_key: Option<String>,
     pub(crate) cookie_name: Option<String>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub(crate) struct JobsConfig {
+    pub(crate) queues: Option<Vec<String>>,
+    pub(crate) concurrency: Option<u32>,
+    pub(crate) poll_interval: Option<u64>,
+    pub(crate) retry_delays: Option<Vec<u64>>,
 }

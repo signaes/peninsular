@@ -2,8 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use std::time::Duration;
+
 use crate::config::file::ConfigFile;
 use crate::config::{Config, ConfigError, Environment};
+use crate::jobs::QueueConfig;
 
 pub(crate) fn detect_environment(file: &ConfigFile) -> Environment {
     std::env::var("PENINSULAR_ENV")
@@ -53,6 +56,7 @@ pub(crate) fn merge_configs(base: ConfigFile, override_: ConfigFile) -> ConfigFi
         database: merge_optional(base.database, override_.database),
         views: merge_optional(base.views, override_.views),
         sessions: merge_optional(base.sessions, override_.sessions),
+        jobs: merge_optional(base.jobs, override_.jobs),
     }
 }
 
@@ -66,11 +70,26 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
     let database = file.database.unwrap_or_default();
     let views = file.views.unwrap_or_default();
     let sessions = file.sessions.unwrap_or_default();
+    let jobs = file.jobs.unwrap_or_default();
 
     let views_root = views
         .root
         .map(|path| resolve_path(root, &path))
         .unwrap_or_else(|| root.join("app/views"));
+
+    let mut queue_config = QueueConfig::default();
+    if let Some(queues) = jobs.queues {
+        queue_config.queues = queues;
+    }
+    if let Some(concurrency) = jobs.concurrency {
+        queue_config.concurrency = concurrency.max(1) as usize;
+    }
+    if let Some(poll_interval) = jobs.poll_interval {
+        queue_config.poll_interval = Duration::from_secs(poll_interval.max(1));
+    }
+    if let Some(retry_delays) = jobs.retry_delays {
+        queue_config.retry_delays = retry_delays.into_iter().map(Duration::from_secs).collect();
+    }
 
     Config {
         name: app.name.unwrap_or_else(|| "peninsular_app".to_string()),
@@ -92,6 +111,7 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
             .cookie_name
             .unwrap_or_else(|| "peninsular_session".to_string()),
         default_per_page: app.default_per_page.unwrap_or(25).max(1),
+        jobs: queue_config,
     }
 }
 

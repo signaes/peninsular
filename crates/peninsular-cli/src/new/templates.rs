@@ -63,6 +63,7 @@ pub fn lib_rs() -> &'static str {
     r#"//! Peninsular application library.
 
 pub mod controllers;
+pub mod jobs;
 pub mod models;
 pub mod views;
 "#
@@ -84,6 +85,46 @@ pub fn views_rs() -> &'static str {
 
 peninsular::embed_views!("app/views");
 "#
+}
+
+/// Return the contents of the generated `src/jobs.rs`.
+pub fn jobs_rs() -> &'static str {
+    r#"//! Background job registry.
+
+use peninsular::JobRegistry;
+
+/// Build the registry of background jobs for this application.
+pub fn registry() -> JobRegistry {
+    JobRegistry::new()
+}
+"#
+}
+
+/// Return the contents of the generated `src/bin/jobs.rs`.
+pub fn bin_jobs_rs(name: &str) -> String {
+    let crate_name = crate_name(name);
+    format!(
+        r#"//! Dedicated worker binary for background jobs.
+
+use peninsular::{{Config, Database, WorkerPool}};
+use {crate_name}::jobs;
+
+#[tokio::main]
+async fn main() {{
+    tracing_subscriber::fmt::init();
+
+    let config = Config::load().expect("failed to load configuration");
+    let db = Database::connect(&config.database_url)
+        .await
+        .expect("failed to connect to database");
+
+    WorkerPool::new(db, jobs::registry(), config.jobs)
+        .run()
+        .await
+        .expect("worker pool failed");
+}}
+"#
+    )
 }
 
 /// Convert a project name into a valid Rust crate identifier.

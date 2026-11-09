@@ -41,6 +41,10 @@ pub enum Error {
     /// A generic internal error.
     #[error("internal error: {0}")]
     Internal(String),
+
+    /// A background job error.
+    #[error("job error: {0}")]
+    Job(String),
 }
 
 impl Error {
