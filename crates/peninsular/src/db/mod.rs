@@ -1,6 +1,8 @@
 //! Database connection and migration support.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+mod migrations;
 
 /// Supported SQL dialects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,159 +109,25 @@ impl Database {
         }
     }
 
-    /// Run pending migrations from `migrations_dir/<dialect>/`.
     /// Run pending migrations from `project_root/migrations/<dialect>/`.
     pub async fn run_migrations(&self, project_root: impl AsRef<Path>) -> Result<(), DbError> {
-        let migrations_dir = project_root
-            .as_ref()
-            .join("migrations")
-            .join(self.dialect().migrations_dir());
-
-        if !migrations_dir.exists() {
-            return Ok(());
-        }
-
-        self.ensure_migrations_table().await?;
-        let applied = self.applied_versions().await?;
-        let migrations = self.discover_migrations(&migrations_dir)?;
-
-        for migration in migrations {
-            if applied.contains(&migration.version) {
-                continue;
-            }
-
-            self.apply_migration(&migration).await?;
-        }
-
-        Ok(())
+        migrations::run_migrations(self, project_root).await
     }
 
+    /// Ensure the internal migrations tracking table exists.
+    #[cfg(test)]
     async fn ensure_migrations_table(&self) -> Result<(), DbError> {
-        let sql = "CREATE TABLE IF NOT EXISTS __peninsular_migrations (
-            version INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )";
-
-        match self {
-            Self::Sqlite(pool) => {
-                sqlx::raw_sql(sql).execute(pool).await?;
-            }
-            Self::Postgres(pool) => {
-                sqlx::raw_sql(sql).execute(pool).await?;
-            }
-        }
-
-        Ok(())
+        migrations::ensure_migrations_table(self).await
     }
-
-    async fn applied_versions(&self) -> Result<std::collections::HashSet<i64>, DbError> {
-        let sql = "SELECT version FROM __peninsular_migrations";
-
-        let rows = match self {
-            Self::Sqlite(pool) => sqlx::query_as::<_, (i64,)>(sql).fetch_all(pool).await?,
-            Self::Postgres(pool) => sqlx::query_as::<_, (i64,)>(sql).fetch_all(pool).await?,
-        };
-
-        Ok(rows.into_iter().map(|row| row.0).collect())
-    }
-
-    fn discover_migrations(&self, dir: &Path) -> Result<Vec<Migration>, DbError> {
-        let mut entries = Vec::new();
-
-        for entry in std::fs::read_dir(dir)
-            .map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?
-        {
-            let entry =
-                entry.map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?;
-            let path = entry.path();
-
-            if path.extension().and_then(|ext| ext.to_str()) != Some("sql") {
-                continue;
-            }
-
-            let file_stem = path
-                .file_stem()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| DbError::InvalidMigrationVersion(path.display().to_string()))?
-                .to_string();
-
-            let (version, name) = Self::parse_migration_name(&file_stem, &path)?;
-
-            entries.push(Migration {
-                version,
-                name,
-                path,
-            });
-        }
-
-        entries.sort_by_key(|migration| migration.version);
-
-        Ok(entries)
-    }
-
-    fn parse_migration_name(stem: &str, path: &Path) -> Result<(i64, String), DbError> {
-        let (num, rest) = stem
-            .split_once('_')
-            .ok_or_else(|| DbError::InvalidMigrationVersion(path.display().to_string()))?;
-
-        let version = num
-            .parse::<i64>()
-            .map_err(|_| DbError::InvalidMigrationVersion(path.display().to_string()))?;
-
-        Ok((version, rest.to_string()))
-    }
-
-    async fn apply_migration(&self, migration: &Migration) -> Result<(), DbError> {
-        let sql = std::fs::read_to_string(&migration.path)
-            .map_err(|err| DbError::MigrationIo(migration.path.display().to_string(), err))?;
-
-        match self {
-            Self::Sqlite(pool) => {
-                sqlx::raw_sql(&sql)
-                    .execute(pool)
-                    .await
-                    .map_err(|err| DbError::MigrationFailed(migration.name.clone(), err))?;
-
-                sqlx::query("INSERT INTO __peninsular_migrations (version, name) VALUES (?, ?)")
-                    .bind(migration.version)
-                    .bind(&migration.name)
-                    .execute(pool)
-                    .await?;
-            }
-            Self::Postgres(pool) => {
-                let mut transaction = pool.begin().await?;
-
-                sqlx::raw_sql(&sql)
-                    .execute(&mut *transaction)
-                    .await
-                    .map_err(|err| DbError::MigrationFailed(migration.name.clone(), err))?;
-
-                sqlx::query("INSERT INTO __peninsular_migrations (version, name) VALUES ($1, $2)")
-                    .bind(migration.version)
-                    .bind(&migration.name)
-                    .execute(&mut *transaction)
-                    .await?;
-
-                transaction.commit().await?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-#[derive(Debug)]
-struct Migration {
-    version: i64,
-    name: String,
-    path: PathBuf,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
     use serial_test::serial;
+
+    use super::*;
 
     fn temp_db_path(dir: &tempfile::TempDir) -> String {
         format!("sqlite:{}", dir.path().join("test.db").display())
