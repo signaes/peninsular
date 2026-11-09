@@ -1,0 +1,125 @@
+//! Internal helpers for loading and merging configuration sources.
+
+use std::path::{Path, PathBuf};
+
+use crate::config::file::ConfigFile;
+use crate::config::{Config, ConfigError, Environment};
+
+pub(crate) fn detect_environment(file: &ConfigFile) -> Environment {
+    std::env::var("PENINSULAR_ENV")
+        .or_else(|_| std::env::var("APP_ENV"))
+        .ok()
+        .and_then(|name| Environment::from_name(&name))
+        .or_else(|| {
+            file.application
+                .as_ref()
+                .and_then(|app| app.env.as_ref())
+                .and_then(|name| Environment::from_name(name))
+        })
+        .unwrap_or(Environment::Development)
+}
+
+pub(crate) fn read_config_file(root: &Path) -> Result<ConfigFile, ConfigError> {
+    let path = root.join("Peninsular.toml");
+
+    if !path.exists() {
+        return Ok(ConfigFile::default());
+    }
+
+    let source = std::fs::read_to_string(&path)?;
+
+    Ok(toml::from_str(&source)?)
+}
+
+pub(crate) fn read_env_config_file(root: &Path, env: Environment) -> Result<ConfigFile, ConfigError> {
+    let path = root.join("config").join(format!("{}.toml", env.name()));
+
+    if !path.exists() {
+        return Ok(ConfigFile::default());
+    }
+
+    let source = std::fs::read_to_string(&path)?;
+
+    Ok(toml::from_str(&source)?)
+}
+
+pub(crate) fn merge_configs(base: ConfigFile, override_: ConfigFile) -> ConfigFile {
+    ConfigFile {
+        application: merge_optional(base.application, override_.application),
+        server: merge_optional(base.server, override_.server),
+        database: merge_optional(base.database, override_.database),
+        views: merge_optional(base.views, override_.views),
+        sessions: merge_optional(base.sessions, override_.sessions),
+    }
+}
+
+fn merge_optional<T>(base: Option<T>, override_: Option<T>) -> Option<T> {
+    override_.or(base)
+}
+
+pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) -> Config {
+    let app = file.application.unwrap_or_default();
+    let server = file.server.unwrap_or_default();
+    let database = file.database.unwrap_or_default();
+    let views = file.views.unwrap_or_default();
+    let sessions = file.sessions.unwrap_or_default();
+
+    let views_root = views
+        .root
+        .map(|path| resolve_path(root, &path))
+        .unwrap_or_else(|| root.join("app/views"));
+
+    Config {
+        name: app.name.unwrap_or_else(|| "peninsular_app".to_string()),
+        env,
+        bind: server.bind.unwrap_or_else(|| "127.0.0.1:3000".to_string()),
+        database_url: database
+            .url
+            .unwrap_or_else(|| "sqlite:./db/development.db".to_string()),
+        auto_migrate: database.auto_migrate.unwrap_or(true),
+        project_root: root.to_path_buf(),
+        views_root,
+        default_layout: views
+            .default_layout
+            .unwrap_or_else(|| "application".to_string()),
+        secret_key: sessions
+            .secret_key
+            .unwrap_or_else(|| "change-me-in-production".to_string()),
+        cookie_name: sessions
+            .cookie_name
+            .unwrap_or_else(|| "peninsular_session".to_string()),
+        default_per_page: app.default_per_page.unwrap_or(25).max(1),
+    }
+}
+
+fn resolve_path(root: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    }
+}
+
+pub(crate) fn apply_env_overrides(config: &mut Config) {
+    if let Ok(url) = std::env::var("PENINSULAR_DATABASE_URL") {
+        config.database_url = url;
+    }
+
+    if let Ok(bind) = std::env::var("PENINSULAR_BIND") {
+        config.bind = bind;
+    }
+
+    if let Ok(secret) = std::env::var("PENINSULAR_SECRET_KEY") {
+        config.secret_key = secret;
+    }
+
+    if let Ok(name) = std::env::var("PENINSULAR_COOKIE_NAME") {
+        config.cookie_name = name;
+    }
+
+    if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE")
+        && let Some(per_page) = value.parse::<u32>().ok().filter(|n| *n > 0)
+    {
+        config.default_per_page = per_page;
+    }
+}

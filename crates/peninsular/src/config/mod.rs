@@ -2,6 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+mod file;
+mod loader;
+
 /// Deployment environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Environment {
@@ -35,46 +38,6 @@ impl Environment {
             Self::Production => "production",
         }
     }
-}
-
-/// Raw configuration as read from `Peninsular.toml`.
-#[derive(Debug, Default, serde::Deserialize)]
-struct ConfigFile {
-    application: Option<ApplicationConfig>,
-    server: Option<ServerConfig>,
-    database: Option<DatabaseConfig>,
-    views: Option<ViewsConfig>,
-    sessions: Option<SessionsConfig>,
-}
-
-#[derive(Debug, Default, serde::Deserialize)]
-struct ApplicationConfig {
-    name: Option<String>,
-    env: Option<String>,
-    default_per_page: Option<u32>,
-}
-
-#[derive(Debug, Default, serde::Deserialize)]
-struct ServerConfig {
-    bind: Option<String>,
-}
-
-#[derive(Debug, Default, serde::Deserialize)]
-struct DatabaseConfig {
-    url: Option<String>,
-    auto_migrate: Option<bool>,
-}
-
-#[derive(Debug, Default, serde::Deserialize)]
-struct ViewsConfig {
-    root: Option<PathBuf>,
-    default_layout: Option<String>,
-}
-
-#[derive(Debug, Default, serde::Deserialize)]
-struct SessionsConfig {
-    secret_key: Option<String>,
-    cookie_name: Option<String>,
 }
 
 /// Loaded Peninsular application configuration.
@@ -140,141 +103,25 @@ impl Config {
         let _ = dotenvy::from_filename(root.join(".env"));
         let _ = dotenvy::dotenv();
 
-        let file = Self::read_config_file(root)?;
-        let env = Self::detect_environment(&file);
-        let override_file = Self::read_env_config_file(root, env)?;
+        let file = loader::read_config_file(root)?;
+        let env = loader::detect_environment(&file);
+        let override_file = loader::read_env_config_file(root, env)?;
 
-        let merged = Self::merge_configs(file, override_file);
-        let mut config = Self::apply_defaults(merged, env, root);
-        Self::apply_env_overrides(&mut config);
+        let merged = loader::merge_configs(file, override_file);
+        let mut config = loader::apply_defaults(merged, env, root);
+        loader::apply_env_overrides(&mut config);
 
         Ok(config)
-    }
-
-    fn detect_environment(file: &ConfigFile) -> Environment {
-        std::env::var("PENINSULAR_ENV")
-            .or_else(|_| std::env::var("APP_ENV"))
-            .ok()
-            .and_then(|name| Environment::from_name(&name))
-            .or_else(|| {
-                file.application
-                    .as_ref()
-                    .and_then(|app| app.env.as_ref())
-                    .and_then(|name| Environment::from_name(name))
-            })
-            .unwrap_or(Environment::Development)
-    }
-
-    fn read_config_file(root: &Path) -> Result<ConfigFile, ConfigError> {
-        let path = root.join("Peninsular.toml");
-
-        if !path.exists() {
-            return Ok(ConfigFile::default());
-        }
-
-        let source = std::fs::read_to_string(&path)?;
-
-        Ok(toml::from_str(&source)?)
-    }
-
-    fn read_env_config_file(root: &Path, env: Environment) -> Result<ConfigFile, ConfigError> {
-        let path = root.join("config").join(format!("{}.toml", env.name()));
-
-        if !path.exists() {
-            return Ok(ConfigFile::default());
-        }
-
-        let source = std::fs::read_to_string(&path)?;
-
-        Ok(toml::from_str(&source)?)
-    }
-
-    fn merge_configs(base: ConfigFile, override_: ConfigFile) -> ConfigFile {
-        ConfigFile {
-            application: Self::merge_optional(base.application, override_.application),
-            server: Self::merge_optional(base.server, override_.server),
-            database: Self::merge_optional(base.database, override_.database),
-            views: Self::merge_optional(base.views, override_.views),
-            sessions: Self::merge_optional(base.sessions, override_.sessions),
-        }
-    }
-
-    fn merge_optional<T>(base: Option<T>, override_: Option<T>) -> Option<T> {
-        override_.or(base)
-    }
-
-    fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) -> Config {
-        let app = file.application.unwrap_or_default();
-        let server = file.server.unwrap_or_default();
-        let database = file.database.unwrap_or_default();
-        let views = file.views.unwrap_or_default();
-        let sessions = file.sessions.unwrap_or_default();
-
-        let views_root = views
-            .root
-            .map(|path| Self::resolve_path(root, &path))
-            .unwrap_or_else(|| root.join("app/views"));
-
-        Config {
-            name: app.name.unwrap_or_else(|| "peninsular_app".to_string()),
-            env,
-            bind: server.bind.unwrap_or_else(|| "127.0.0.1:3000".to_string()),
-            database_url: database
-                .url
-                .unwrap_or_else(|| "sqlite:./db/development.db".to_string()),
-            auto_migrate: database.auto_migrate.unwrap_or(true),
-            project_root: root.to_path_buf(),
-            views_root,
-            default_layout: views
-                .default_layout
-                .unwrap_or_else(|| "application".to_string()),
-            secret_key: sessions
-                .secret_key
-                .unwrap_or_else(|| "change-me-in-production".to_string()),
-            cookie_name: sessions
-                .cookie_name
-                .unwrap_or_else(|| "peninsular_session".to_string()),
-            default_per_page: app.default_per_page.unwrap_or(25).max(1),
-        }
-    }
-
-    fn resolve_path(root: &Path, path: &Path) -> PathBuf {
-        if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            root.join(path)
-        }
-    }
-
-    fn apply_env_overrides(config: &mut Config) {
-        if let Ok(url) = std::env::var("PENINSULAR_DATABASE_URL") {
-            config.database_url = url;
-        }
-
-        if let Ok(bind) = std::env::var("PENINSULAR_BIND") {
-            config.bind = bind;
-        }
-
-        if let Ok(secret) = std::env::var("PENINSULAR_SECRET_KEY") {
-            config.secret_key = secret;
-        }
-
-        if let Ok(name) = std::env::var("PENINSULAR_COOKIE_NAME") {
-            config.cookie_name = name;
-        }
-
-        if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE")
-            && let Some(per_page) = value.parse::<u32>().ok().filter(|n| *n > 0)
-        {
-            config.default_per_page = per_page;
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
     use serial_test::serial;
+
+    use super::*;
 
     fn write(root: &Path, path: &str, content: &str) {
         let path = root.join(path);
