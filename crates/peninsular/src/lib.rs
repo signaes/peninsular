@@ -31,7 +31,7 @@ pub use controller::Controller;
 pub use db::{Database, DbError, Dialect};
 pub use error::Error;
 pub use model::{Model, ModelError};
-pub use peninsular_macros::CrudModel;
+pub use peninsular_macros::{CrudModel, embed_views};
 pub use repository::{
     Paginated, Pagination, Repository, SqlxModel, SqlxRepository, SqlxTransaction,
 };

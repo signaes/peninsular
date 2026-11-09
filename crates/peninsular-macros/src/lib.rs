@@ -1,7 +1,25 @@
 //! Proc macros for the `peninsular` web framework.
 
+mod embed_views;
+
 use proc_macro::TokenStream;
 use quote::quote;
+
+/// Embed application views so release binaries do not need `app/views` on disk.
+///
+/// In development this macro loads views from the given directory at runtime.
+/// In release it embeds every file in that directory and writes them to a
+/// temporary directory on first use, then loads the view engine from there.
+///
+/// ```ignore
+/// peninsular::embed_views!("app/views");
+///
+/// let view = view()?;
+/// ```
+#[proc_macro]
+pub fn embed_views(input: TokenStream) -> TokenStream {
+    embed_views::expand(input)
+}
 
 /// Derive macro generating model metadata and SQLx bindings for a Peninsular
 /// model.

@@ -36,10 +36,11 @@ pub fn run(name: &str) -> Result<()> {
     )?;
     write_file(&project_root, "Peninsular.toml", &peninsular_toml(name))?;
     write_file(&project_root, ".gitignore", gitignore())?;
-    write_file(&project_root, "src/main.rs", main_rs())?;
+    write_file(&project_root, "src/main.rs", &main_rs(name))?;
     write_file(&project_root, "src/lib.rs", lib_rs())?;
     write_file(&project_root, "src/controllers.rs", controllers_rs())?;
     write_file(&project_root, "src/models.rs", models_rs())?;
+    write_file(&project_root, "src/views.rs", views_rs())?;
     write_file(&project_root, "app/views/insular.json", insular_json())?;
     write_file(
         &project_root,
@@ -157,6 +158,7 @@ mod tests {
         assert!(project.join("Cargo.toml").exists());
         assert!(project.join("Peninsular.toml").exists());
         assert!(project.join("src/main.rs").exists());
+        assert!(project.join("src/views.rs").exists());
         assert!(project.join("app/views/layouts/application.html").exists());
         assert!(project.join("migrations/sqlite/.gitkeep").exists());
         assert!(project.join("tests/controllers/.gitkeep").exists());

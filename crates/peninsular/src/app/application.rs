@@ -23,15 +23,23 @@ impl Application {
     /// Create a new application from configuration.
     ///
     /// Connects to the database, runs migrations if `auto_migrate` is enabled,
-    /// and loads the view engine.
+    /// and loads the view engine from `config.views_root`.
     pub async fn new(config: Config) -> Result<Self, Error> {
+        let view = View::load(&config.views_root)?;
+        Self::new_with_view(config, view).await
+    }
+
+    /// Create a new application from configuration and a pre-built view engine.
+    ///
+    /// This is the entry point used by generated apps that load views through
+    /// the `embed_views!` macro, which embeds view sources in release builds.
+    pub async fn new_with_view(config: Config, view: View) -> Result<Self, Error> {
         let db = Database::connect(&config.database_url).await?;
 
         if config.auto_migrate {
             db.run_migrations(&config.project_root).await?;
         }
 
-        let view = View::load(&config.views_root)?;
         let state = super::AppState {
             config: std::sync::Arc::new(config),
             db,

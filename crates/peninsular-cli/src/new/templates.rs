@@ -34,23 +34,28 @@ pub fn gitignore() -> &'static str {
 }
 
 /// Return the contents of the generated `src/main.rs`.
-pub fn main_rs() -> &'static str {
-    r#"//! Peninsular application entry point.
+pub fn main_rs(name: &str) -> String {
+    let crate_name = crate_name(name);
+    format!(
+        r#"//! Peninsular application entry point.
 
-use peninsular::{Application, Config};
+use peninsular::{{Application, Config}};
+use {crate_name}::views;
 
 #[tokio::main]
-async fn main() {
+async fn main() {{
     tracing_subscriber::fmt::init();
 
     let config = Config::load().expect("failed to load configuration");
-    let app = Application::new(config)
+    let view = views::view().expect("failed to load views");
+    let app = Application::new_with_view(config, view)
         .await
         .expect("failed to create application");
 
     app.run().await.expect("server failed");
-}
+}}
 "#
+    )
 }
 
 /// Return the contents of the generated `src/lib.rs`.
@@ -59,6 +64,7 @@ pub fn lib_rs() -> &'static str {
 
 pub mod controllers;
 pub mod models;
+pub mod views;
 "#
 }
 
@@ -70,6 +76,19 @@ pub fn controllers_rs() -> &'static str {
 /// Return the contents of the generated `src/models.rs`.
 pub fn models_rs() -> &'static str {
     "//! Application models.\n\n"
+}
+
+/// Return the contents of the generated `src/views.rs`.
+pub fn views_rs() -> &'static str {
+    r#"//! Embedded view engine.
+
+peninsular::embed_views!("app/views");
+"#
+}
+
+/// Convert a project name into a valid Rust crate identifier.
+pub fn crate_name(name: &str) -> String {
+    name.replace('-', "_")
 }
 
 /// Return the contents of the generated `app/views/insular.json`.
