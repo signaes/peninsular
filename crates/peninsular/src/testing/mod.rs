@@ -134,7 +134,10 @@ impl TestApp {
         let request = Request::builder()
             .uri(path)
             .method("POST")
-            .header(axum::http::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(Body::from(body))
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 

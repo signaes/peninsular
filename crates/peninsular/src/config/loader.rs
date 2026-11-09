@@ -31,7 +31,10 @@ pub(crate) fn read_config_file(root: &Path) -> Result<ConfigFile, ConfigError> {
     Ok(toml::from_str(&source)?)
 }
 
-pub(crate) fn read_env_config_file(root: &Path, env: Environment) -> Result<ConfigFile, ConfigError> {
+pub(crate) fn read_env_config_file(
+    root: &Path,
+    env: Environment,
+) -> Result<ConfigFile, ConfigError> {
     let path = root.join("config").join(format!("{}.toml", env.name()));
 
     if !path.exists() {

@@ -3,12 +3,12 @@
 use std::marker::PhantomData;
 
 use crate::db::{Database, DbError};
-use crate::repository::{
-    BoxFuture, Paginated, Pagination, Repository, SqlxModel, SqlxTxRepository,
-};
 use crate::repository::sql::{
     count_sql, delete_sql, insert_sql, select_all_paginated_sql, select_all_sql, select_sql,
     update_sql,
+};
+use crate::repository::{
+    BoxFuture, Paginated, Pagination, Repository, SqlxModel, SqlxTxRepository,
 };
 
 /// Default SQLx repository for SQLite.

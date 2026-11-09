@@ -3,11 +3,11 @@
 use std::marker::PhantomData;
 
 use crate::db::DbError;
-use crate::repository::{Paginated, Pagination, SqlxModel};
 use crate::repository::sql::{
     count_sql, delete_sql, insert_sql, select_all_paginated_sql, select_all_sql, select_sql,
     update_sql,
 };
+use crate::repository::{Paginated, Pagination, SqlxModel};
 
 /// A transaction context that can spawn repositories for any model type.
 ///

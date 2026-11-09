@@ -74,11 +74,10 @@ pub(crate) async fn applied_versions(db: &Database) -> Result<HashSet<i64>, DbEr
 fn discover_migrations(dir: &Path) -> Result<Vec<Migration>, DbError> {
     let mut entries = Vec::new();
 
-    for entry in
-        std::fs::read_dir(dir).map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?
+    for entry in std::fs::read_dir(dir)
+        .map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?
     {
-        let entry =
-            entry.map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?;
+        let entry = entry.map_err(|err| DbError::MigrationIo(dir.display().to_string(), err))?;
         let path = entry.path();
 
         if path.extension().and_then(|ext| ext.to_str()) != Some("sql") {
