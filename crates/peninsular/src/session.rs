@@ -13,7 +13,7 @@ use tower_cookies::{Cookie as TowerCookie, Cookies};
 
 use crate::app::AppState;
 
-const SESSION_COOKIE: &str = "peninsular_session";
+pub(crate) const SESSION_COOKIE: &str = "peninsular_session";
 const FLASH_KEY: &str = "_flash";
 
 fn derive_key(secret: &str) -> Key {
@@ -79,7 +79,7 @@ impl Session {
     }
 
     /// Serialize and sign the session data into a cookie value.
-    fn sign(&self, secret: &str) -> Option<String> {
+    pub(crate) fn sign(&self, secret: &str) -> Option<String> {
         let inner = self.inner.read().ok()?;
         let value = serde_json::to_string(&inner.data).ok()?;
         let key = derive_key(secret);
@@ -93,7 +93,7 @@ impl Session {
     }
 
     /// Load a session from a signed cookie value.
-    fn load(secret: &str, raw_value: &str) -> Option<Self> {
+    pub(crate) fn load(secret: &str, raw_value: &str) -> Option<Self> {
         let key = derive_key(secret);
         let mut jar = CookieJar::new();
         let cookie = Cookie::new(SESSION_COOKIE, raw_value.to_string());

@@ -106,6 +106,17 @@ pub trait PasswordResetUser: Sized + Send + Sync + 'static {
         db: &Database,
         hash: &str,
     ) -> impl Future<Output = Result<(), DbError>> + Send;
+
+    /// Optional hook called after a successful password change.
+    ///
+    /// Use this to invalidate existing sessions, bump an auth version counter,
+    /// or emit audit events.
+    fn after_password_change(
+        &mut self,
+        _db: &Database,
+    ) -> impl Future<Output = Result<(), DbError>> + Send {
+        async move { Ok(()) }
+    }
 }
 
 /// Storage backend for password reset tokens.
@@ -200,6 +211,7 @@ where
     };
 
     user.update_password_hash(db, password_hash).await?;
+    user.after_password_change(db).await?;
     store.mark_used(db, &token_hash).await?;
 
     Ok(true)

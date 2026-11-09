@@ -2,6 +2,7 @@
 
 mod application;
 mod context;
+mod method_override;
 mod state;
 
 pub use application::Application;

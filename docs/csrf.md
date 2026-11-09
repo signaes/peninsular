@@ -6,10 +6,17 @@ prevent fixation attacks.
 
 ## Rendering the token
 
+Use `ControllerContext::csrf_token` in a handler:
+
 ```rust
 async fn new(ctx: ControllerContext) -> Result<Response, Error> {
-    let token = peninsular::csrf::token(ctx.session());
-    // render form with token ...
+    let page = ctx.view().render_page(
+        "posts/new",
+        serde_json::json!({
+            "csrf_token": ctx.csrf_token(),
+        }),
+    )?;
+    Ok(page.into_response())
 }
 ```
 
@@ -24,17 +31,45 @@ In a view, include the token as a hidden field:
 
 ## Validating the token
 
+### Automatic validation with `CsrfForm`
+
+For HTML forms, use `CsrfForm<T>` instead of Axum's `Form<T>`. It deserializes
+the form, expects a `csrf_token` field, and returns `403 Forbidden` if the token
+is missing or invalid.
+
+```rust
+use peninsular::{CsrfForm, Error, HasCsrfToken};
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+struct PostForm {
+    csrf_token: String,
+    title: String,
+    body: String,
+}
+
+impl HasCsrfToken for PostForm {
+    fn csrf_token(&self) -> &str { &self.csrf_token }
+}
+
+async fn create(
+    CsrfForm(form): CsrfForm<PostForm>,
+) -> Result<Response, Error> {
+    // form has been verified; use form.title, form.body ...
+}
+```
+
+### Manual validation
+
+For non-form requests (JSON, HTMX), validate a header or body token directly:
+
 ```rust
 use axum::http::Method;
 use peninsular::csrf::Csrf;
 
 async fn create(ctx: ControllerContext) -> Result<Response, Error> {
-    let csrf = Csrf::new();
     let supplied = "token-from-form-or-header";
-
-    if !csrf.verify(ctx.session(), supplied, &Method::POST) {
-        return Err(Error::Forbidden);
-    }
+    ctx.verify_csrf(supplied, &Method::POST)?;
     // ...
 }
 ```

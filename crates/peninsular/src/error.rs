@@ -47,6 +47,12 @@ pub enum Error {
     Job(String),
 }
 
+impl From<crate::auth::RateLimitError> for Error {
+    fn from(err: crate::auth::RateLimitError) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
+
 impl Error {
     /// Return the HTTP status code that best represents this error.
     pub fn status_code(&self) -> StatusCode {

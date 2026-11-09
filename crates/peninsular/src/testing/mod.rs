@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::Request;
+use axum::http::{HeaderValue, Request, header};
 use axum::response::Response;
 use axum::routing::MethodRouter;
 use serde::Serialize;
@@ -14,8 +14,10 @@ use crate::Error;
 use crate::app::Application;
 use crate::config::Config;
 use crate::controller::Controller;
+use crate::csrf::Csrf;
 use crate::db::{Database, DbError};
 use crate::repository::{SqlxModel, SqlxRepository};
+use crate::session::{SESSION_COOKIE, Session};
 
 mod response;
 
@@ -30,6 +32,7 @@ pub struct TestApp {
     project_root: PathBuf,
     application: Application,
     db: Database,
+    cookie: Option<String>,
 }
 
 impl TestApp {
@@ -58,6 +61,7 @@ impl TestApp {
             project_root,
             application,
             db,
+            cookie: None,
         })
     }
 
@@ -76,6 +80,26 @@ impl TestApp {
     pub fn route(mut self, path: &str, method_router: MethodRouter<crate::app::AppState>) -> Self {
         self.application = self.application.route(path, method_router);
         self
+    }
+
+    /// Set a session cookie to send with subsequent requests.
+    ///
+    /// Use this together with [`Self::csrf_token`] to preserve a session and
+    /// its CSRF token across multiple requests in a test.
+    pub fn with_cookie(mut self, cookie: impl Into<String>) -> Self {
+        self.cookie = Some(cookie.into());
+        self
+    }
+
+    /// Create a session with a fresh CSRF token and return the token plus a
+    /// `Cookie` header value that can be passed to [`Self::with_cookie`].
+    pub fn csrf_token(&self) -> (String, String) {
+        let session = Session::default();
+        let token = Csrf::new().token(&session);
+        let secret = &self.application.state().config.secret_key;
+        let signed = session.sign(secret).expect("failed to sign session");
+        let cookie = format!("{SESSION_COOKIE}={signed}");
+        (token, cookie)
     }
 
     /// Return a clone of the Axum router with state applied.
@@ -207,7 +231,15 @@ impl TestApp {
     }
 
     /// Send a raw request to the application and return its response.
-    pub async fn request(&self, request: Request<Body>) -> Result<Response, Error> {
+    pub async fn request(&self, mut request: Request<Body>) -> Result<Response, Error> {
+        if let Some(cookie) = &self.cookie {
+            request.headers_mut().insert(
+                header::COOKIE,
+                HeaderValue::from_str(cookie)
+                    .map_err(|err| Error::Internal(format!("invalid cookie: {err}")))?,
+            );
+        }
+
         let response = self
             .router()
             .oneshot(request)

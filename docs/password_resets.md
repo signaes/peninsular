@@ -11,6 +11,8 @@ token, and a link lets them choose a new password.
 - `request_reset` — creates a token and returns it so you can send email.
 - `reset_password` — validates a token and updates the password hash.
 - Token expiration and one-time use by default.
+- Optional `after_password_change` hook to invalidate sessions by bumping the
+  user's `auth_version`.
 
 ## Model setup
 
@@ -61,6 +63,10 @@ impl PasswordResetUser for User {
         self.password_hash = hash.to_string();
         Ok(())
     }
+
+    async fn after_password_change(&mut self, db: &Database) -> Result<(), DbError> {
+        self.increment_auth_version(db).await
+    }
 }
 ```
 
@@ -98,20 +104,53 @@ Add the equivalent under `migrations/postgres/` if you plan to migrate later.
 
 ## Controller
 
-A typical password reset controller has four actions:
+A typical password reset controller uses `CsrfForm` to verify the CSRF token
+automatically and keeps the reset token out of the URL path on update:
 
 ```rust
-use axum::extract::{Extension, Form, Path, State};
-use axum::response::{Redirect, Response};
-use peninsular::auth::{request_reset, reset_password, SqlxResetTokenStore};
-use peninsular::{AppState, ControllerContext, Email, Error, StdoutEmailSender};
+use axum::extract::{Extension, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Redirect, Response};
+use peninsular::auth::{check_password_reset, request_reset, reset_password};
+use peninsular::{
+    AppState, ControllerContext, CsrfForm, Email, EmailSender, Error, HasCsrfToken,
+    SqlxResetTokenStore, StdoutEmailSender,
+};
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+pub struct RequestResetForm {
+    csrf_token: String,
+    email: String,
+}
+
+impl HasCsrfToken for RequestResetForm {
+    fn csrf_token(&self) -> &str { &self.csrf_token }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ResetPasswordForm {
+    csrf_token: String,
+    token: String,
+    password: String,
+    password_confirmation: String,
+}
+
+impl HasCsrfToken for ResetPasswordForm {
+    fn csrf_token(&self) -> &str { &self.csrf_token }
+}
 
 pub async fn create_handler(
     State(state): State<AppState>,
     Extension(session): Extension<peninsular::Session>,
-    Form(form): Form<RequestResetForm>,
+    CsrfForm(form): CsrfForm<RequestResetForm>,
 ) -> Result<Response, Error> {
     let db = state.db.clone();
+    let rate_limiter = state.rate_limiter.clone();
+
+    if !check_password_reset(&*rate_limiter, &form.email).await? {
+        return Ok((StatusCode::TOO_MANY_REQUESTS, "Too many requests.").into_response());
+    }
 
     let token = request_reset::<User, _>(&db, &SqlxResetTokenStore, &form.email)
         .await
@@ -119,42 +158,76 @@ pub async fn create_handler(
 
     if let Some(token) = token {
         let email = Email::new(&form.email, "app@example.com", "Reset your password")
-            .with_body(format!("http://127.0.0.1:3000/password_resets/{}/edit", token.as_str()));
+            .with_body(format!(
+                "http://127.0.0.1:3000/password_resets/edit?token={}",
+                token.as_str()
+            ));
 
-        let _ = StdoutEmailSender::new().send(email).await;
+        if let Err(err) = StdoutEmailSender::new().send(email).await {
+            tracing::error!("failed to send password reset email: {err}");
+            session.flash("Unable to send reset email. Please try again later.");
+            return Ok(Redirect::to("/password_resets/new?error=email").into_response());
+        }
     }
 
-    // Always redirect with the same message so the endpoint does not leak
-    // whether the email exists.
     Ok(Redirect::to("/password_resets/new?sent=true").into_response())
 }
 
 pub async fn update_handler(
     State(state): State<AppState>,
-    Extension(session): Extension<peninsular::Session>,
-    Path(token): Path<String>,
-    Form(form): Form<ResetPasswordForm>,
+    CsrfForm(form): CsrfForm<ResetPasswordForm>,
 ) -> Result<Response, Error> {
     let db = state.db.clone();
+    let rate_limiter = state.rate_limiter.clone();
+
+    if !check_password_reset(&*rate_limiter, &form.token).await? {
+        return Ok((StatusCode::TOO_MANY_REQUESTS, "Too many requests.").into_response());
+    }
 
     if form.password != form.password_confirmation {
-        // render form again with an error
-        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "Passwords do not match").into_response());
+        return Ok(Redirect::to(&format!(
+            "/password_resets/edit?token={}&error_match=true",
+            form.token
+        )).into_response());
+    }
+
+    if form.password.len() < 8 {
+        return Ok(Redirect::to(&format!(
+            "/password_resets/edit?token={}&error_length=true",
+            form.token
+        )).into_response());
     }
 
     let hash = hash_password(&form.password).map_err(|e| Error::Internal(e.to_string()))?;
 
-    let success = reset_password::<User, _>(&db, &SqlxResetTokenStore, &token, &hash)
+    let success = reset_password::<User, _>(&db, &SqlxResetTokenStore, &form.token, &hash)
         .await
         .map_err(Error::Database)?;
 
     if !success {
-        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "Invalid or expired token").into_response());
+        return Ok(Redirect::to("/password_resets/new?error=token").into_response());
     }
 
     Ok(Redirect::to("/password_resets/new?reset=true").into_response())
 }
 ```
+
+## Routes
+
+Because HTML forms only support `GET` and `POST`, Peninsular includes a
+`_method` form-field override middleware. Mount the routes like this:
+
+```rust
+use axum::routing::{get, post, put};
+
+app.route("/password_resets/new", get(password_resets::new_handler))
+   .route("/password_resets", post(password_resets::create_handler))
+   .route("/password_resets/edit", get(password_resets::edit_handler))
+   .route("/password_resets", put(password_resets::update_handler));
+```
+
+The update form submits `POST /password_resets` with a hidden `_method=put`
+field, which the framework rewrites to `PUT` before routing.
 
 ## Views
 
@@ -179,13 +252,17 @@ pub async fn update_handler(
 <main>
   <h1>Choose a new password</h1>
 
-  <form method="post" action="/password_resets/{{ token }}">
+  <form method="post" action="/password_resets">
     <input type="hidden" name="_method" value="put" />
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="token" value="{{ token }}" />
+
     <label for="password">New password</label>
-    <input type="password" name="password" id="password" required />
+    <input type="password" name="password" id="password" required minlength="8" />
+
     <label for="password_confirmation">Confirm password</label>
-    <input type="password" name="password_confirmation" id="password_confirmation" required />
+    <input type="password" name="password_confirmation" id="password_confirmation" required minlength="8" />
+
     <button type="submit">Update password</button>
   </form>
 </main>
@@ -196,18 +273,30 @@ pub async fn update_handler(
 - `request_reset` returns `None` when the email is unknown. Always redirect with
 the same message so the endpoint does not leak account existence.
 - Tokens are single-use and expire after a configured TTL.
+- The reset token appears only in the `GET` link and in a hidden form field; it
+is never present in the update URL path. This reduces exposure in server logs,
+browser history, and `Referer` headers.
+- Use `CsrfForm` for every state-changing form so the token is verified
+automatically.
+- Rate-limit both the request and update endpoints. `AppState` includes a
+default `MemoryRateLimiter`; production apps behind multiple instances should
+swap it for a store-backed limiter.
 - Invalidate existing sessions after a successful reset by implementing
-`AuthVersion` and incrementing `auth_version` inside `update_password_hash`, or
-by calling `increment_auth_version` after `reset_password`.
-- Use HTTPS in production so reset links are not intercepted.
+`after_password_change` and incrementing `auth_version`.
+- Use HTTPS in production so reset links and session cookies are not intercepted.
 
 ## Testing
 
-Use `TestApp` and `request_reset` directly to create a token in tests:
+Use `TestApp::csrf_token` and `TestApp::with_cookie` to preserve a session and
+its CSRF token across requests:
 
 ```rust
 use peninsular::{SqlxResetTokenStore, TestApp};
 use peninsular::auth::request_reset;
+
+let app = TestApp::new_in(".").await.unwrap();
+let (csrf_token, cookie) = app.csrf_token();
+let app = app.with_cookie(cookie);
 
 let token = request_reset::<User, _>(app.db(), &SqlxResetTokenStore, "ada@example.com")
     .await
@@ -215,7 +304,15 @@ let token = request_reset::<User, _>(app.db(), &SqlxResetTokenStore, "ada@exampl
     .expect("user exists");
 
 let response = app
-    .put_form(&format!("/password_resets/{}", token.as_str()), &[("password", "new"), ("password_confirmation", "new")])
+    .put_form(
+        "/password_resets",
+        &[
+            ("csrf_token", csrf_token),
+            ("token", token.as_str().to_string()),
+            ("password", "new-password".to_string()),
+            ("password_confirmation", "new-password".to_string()),
+        ],
+    )
     .await
     .unwrap();
 

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::auth::MemoryRateLimiter;
 use crate::db::Database;
 use crate::i18n::I18n;
 use crate::view::View;
@@ -23,4 +24,7 @@ pub struct AppState {
 
     /// Loaded locale catalogs.
     pub i18n: Arc<I18n>,
+
+    /// Default in-memory rate limiter for authentication endpoints.
+    pub rate_limiter: Arc<MemoryRateLimiter>,
 }

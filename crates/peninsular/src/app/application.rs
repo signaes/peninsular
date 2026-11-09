@@ -1,6 +1,7 @@
 //! Application builder and HTTP server lifecycle.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::MethodRouter;
@@ -8,6 +9,7 @@ use tower_cookies::CookieManagerLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::Error;
+use crate::auth::MemoryRateLimiter;
 use crate::config::Config;
 use crate::controller::Controller;
 use crate::db::Database;
@@ -54,6 +56,7 @@ impl Application {
             jobs_db,
             view,
             i18n: std::sync::Arc::new(i18n),
+            rate_limiter: Arc::new(MemoryRateLimiter::new()),
         };
 
         tracing::info!(
@@ -84,6 +87,9 @@ impl Application {
             ))
             .layer(CookieManagerLayer::default())
             .layer(TraceLayer::new_for_http())
+            .layer(axum::middleware::from_fn(
+                super::method_override::method_override_layer,
+            ))
             .with_state(self.state.clone())
     }
 
@@ -117,6 +123,9 @@ impl Application {
             ))
             .layer(CookieManagerLayer::default())
             .layer(TraceLayer::new_for_http())
+            .layer(axum::middleware::from_fn(
+                super::method_override::method_override_layer,
+            ))
             .with_state(self.state);
 
         axum::serve(listener, router).await

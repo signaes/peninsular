@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use axum::http::Method;
+
 use crate::config::Config;
 use crate::db::{Database, DbError};
 use crate::i18n::I18n;
@@ -57,6 +59,25 @@ impl ControllerContext {
     /// Return a reference to the loaded locale catalogs.
     pub fn i18n(&self) -> &I18n {
         &self.i18n
+    }
+
+    /// Return the CSRF token for the current session, generating one if needed.
+    ///
+    /// Render this value into forms as a hidden `csrf_token` field.
+    pub fn csrf_token(&self) -> String {
+        crate::csrf::Csrf::new().token(&self.session)
+    }
+
+    /// Verify a submitted CSRF token against the current session.
+    ///
+    /// Returns [`Error::Forbidden`](crate::Error::Forbidden) if the token is
+    /// missing, invalid, or submitted with a safe HTTP method.
+    pub fn verify_csrf(&self, supplied: &str, method: &Method) -> Result<(), crate::Error> {
+        if crate::csrf::Csrf::new().verify(&self.session, supplied, method) {
+            Ok(())
+        } else {
+            Err(crate::Error::Forbidden)
+        }
     }
 
     /// Return a repository for the given model type backed by the shared

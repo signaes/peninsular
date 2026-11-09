@@ -37,7 +37,7 @@ pub use auth::{
 };
 pub use config::{Config, ConfigError, Environment};
 pub use controller::Controller;
-pub use csrf::{Csrf, CsrfConfig, SameSite, token, verify};
+pub use csrf::{Csrf, CsrfConfig, CsrfForm, HasCsrfToken, SameSite, token, verify};
 pub use db::{Database, DbError, Dialect};
 pub use email::{
     Email, EmailError, EmailSender, FileEmailSender, NullEmailSender, StdoutEmailSender,

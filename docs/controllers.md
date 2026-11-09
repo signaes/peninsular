@@ -104,3 +104,25 @@ if let Some(message) = ctx.session().take_flash() {
     // render message in the view
 }
 ```
+
+## CSRF protection
+
+Render the session token with `ctx.csrf_token()` and validate forms with the
+`CsrfForm<T>` extractor. See [`docs/csrf.md`](./csrf.md) for details.
+
+## HTML form method override
+
+HTML forms can only use `GET` and `POST`. Peninsular applies a `_method` form
+field middleware automatically, so a form like this is routed as `PUT`:
+
+```html
+<form method="post" action="/posts/1">
+  <input type="hidden" name="_method" value="put" />
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <!-- fields -->
+</form>
+```
+
+The middleware rewrites the request method before routing when it sees
+`application/x-www-form-urlencoded` body containing `_method=put`,
+`_method=patch`, or `_method=delete`.

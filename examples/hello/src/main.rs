@@ -19,14 +19,8 @@ async fn main() {
         .resource::<PostsController>()
         .route("/password_resets/new", get(password_resets::new_handler))
         .route("/password_resets", post(password_resets::create_handler))
-        .route(
-            "/password_resets/{token}/edit",
-            get(password_resets::edit_handler),
-        )
-        .route(
-            "/password_resets/{token}",
-            put(password_resets::update_handler),
-        );
+        .route("/password_resets/edit", get(password_resets::edit_handler))
+        .route("/password_resets", put(password_resets::update_handler));
 
     app.run().await.expect("server failed");
 }

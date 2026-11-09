@@ -70,6 +70,10 @@ impl PasswordResetUser for User {
         self.password_hash = hash.to_string();
         Ok(())
     }
+
+    async fn after_password_change(&mut self, db: &Database) -> Result<(), DbError> {
+        self.increment_auth_version(db).await
+    }
 }
 
 impl AuthVersion for User {
