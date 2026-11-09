@@ -1,0 +1,308 @@
+//! Repository trait and default SQLx implementation.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use crate::model::Model;
+
+mod sql;
+mod sqlx_repo;
+mod tx;
+
+pub use sqlx_repo::SqlxRepository;
+pub use tx::{SqlxTransaction, SqlxTxRepository};
+
+use crate::db::DbError;
+
+/// A repository exposes CRUD operations for a [`Model`] type.
+///
+/// Controllers interact with the database through this trait rather than
+/// calling model methods directly.
+#[allow(async_fn_in_trait)]
+pub trait Repository<T: Model>: Send + Sync {
+    /// Find a record by its primary key.
+    async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError>;
+
+    /// Return a paginated list of records.
+    ///
+    /// Passing `None` returns every record without a `LIMIT` clause.
+    async fn find_all(
+        &mut self,
+        pagination: Option<Pagination>,
+    ) -> Result<Paginated<Vec<T>>, DbError>;
+
+    /// Insert a new record, updating the model's generated primary key.
+    async fn insert(&mut self, model: &mut T) -> Result<(), DbError>;
+
+    /// Update an existing record by primary key.
+    async fn update(&mut self, model: &T) -> Result<(), DbError>;
+
+    /// Delete a record by primary key.
+    async fn delete(&mut self, model: &T) -> Result<(), DbError>;
+
+    /// Return the total number of records in the table.
+    async fn count(&mut self) -> Result<i64, DbError>;
+}
+
+/// Pagination parameters for [`Repository::find_all`].
+///
+/// Both `page` and `per_page` are required; callers that want the configured
+/// default page size should read it from [`crate::config::Config::default_per_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pagination {
+    /// Page number, starting at 1.
+    pub page: u32,
+
+    /// Number of records per page.
+    pub per_page: u32,
+}
+
+/// A paginated collection of items.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paginated<T> {
+    /// The items on the current page.
+    pub items: T,
+
+    /// Total number of records across all pages.
+    pub total: i64,
+
+    /// Current page number.
+    pub page: u32,
+
+    /// Number of records per page.
+    pub per_page: u32,
+}
+
+/// SQLx-specific model helpers used by [`SqlxRepository`].
+///
+/// The `#[derive(CrudModel)]` macro generates this trait. It is SQLite-specific
+/// in M1; a Postgres counterpart will be added when multi-dialect support lands.
+pub trait SqlxModel:
+    Model<Id = i64> + Unpin + for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> + Send + Sync
+{
+    /// Bind non-primary-key field values for an `INSERT` statement.
+    fn bind_for_insert<'q, 's: 'q>(
+        &'s self,
+        query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>;
+
+    /// Bind non-primary-key field values for an `UPDATE` statement.
+    fn bind_for_update<'q, 's: 'q>(
+        &'s self,
+        query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>;
+
+    /// Set the primary key from a generated SQLite `last_insert_rowid()`.
+    fn set_generated_id(&mut self, id: i64);
+}
+
+/// A boxed future borrowing from a transaction context.
+pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+#[cfg(test)]
+mod tests {
+    use serial_test::serial;
+
+    use super::*;
+    use crate::db::Database;
+
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, peninsular_macros::CrudModel)]
+    #[table = "users"]
+    struct User {
+        #[primary_key]
+        id: i64,
+        name: String,
+        email: String,
+    }
+
+    fn temp_db_path(dir: &tempfile::TempDir) -> String {
+        format!("sqlite:{}", dir.path().join("test.db").display())
+    }
+
+    async fn sqlite_pool(db: &Database) -> &sqlx::SqlitePool {
+        match db {
+            Database::Sqlite(pool) => pool,
+            _ => panic!("expected sqlite database"),
+        }
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_inserts_and_finds() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+        let mut user = User {
+            id: 0,
+            name: "Ada".to_string(),
+            email: "ada@example.com".to_string(),
+        };
+
+        repo.insert(&mut user).await.unwrap();
+        assert_eq!(user.id, 1);
+
+        let found = repo.find_by_id(1).await.unwrap();
+        assert_eq!(found, Some(user));
+
+        let all = repo.find_all(None).await.unwrap();
+        assert_eq!(all.items.len(), 1);
+        assert_eq!(all.total, 1);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_updates_and_deletes() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+        let mut user = User {
+            id: 0,
+            name: "Ada".to_string(),
+            email: "ada@example.com".to_string(),
+        };
+
+        repo.insert(&mut user).await.unwrap();
+
+        let user = User {
+            id: 1,
+            name: "Grace".to_string(),
+            email: "grace@example.com".to_string(),
+        };
+
+        repo.update(&user).await.unwrap();
+
+        let found = repo.find_by_id(1).await.unwrap().unwrap();
+        assert_eq!(found.name, "Grace");
+
+        repo.delete(&user).await.unwrap();
+
+        let found = repo.find_by_id(1).await.unwrap();
+        assert!(found.is_none());
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_counts_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+        assert_eq!(repo.count().await.unwrap(), 0);
+
+        let mut user = User {
+            id: 0,
+            name: "Ada".to_string(),
+            email: "ada@example.com".to_string(),
+        };
+        repo.insert(&mut user).await.unwrap();
+
+        assert_eq!(repo.count().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_paginates_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+        for name in ["Ada", "Grace", "Alan"] {
+            let mut user = User {
+                id: 0,
+                name: name.to_string(),
+                email: format!("{name}@example.com"),
+            };
+            repo.insert(&mut user).await.unwrap();
+        }
+
+        let page = repo
+            .find_all(Some(Pagination {
+                page: 1,
+                per_page: 2,
+            }))
+            .await
+            .unwrap();
+
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.total, 3);
+        assert_eq!(page.page, 1);
+        assert_eq!(page.per_page, 2);
+
+        let page = repo
+            .find_all(Some(Pagination {
+                page: 2,
+                per_page: 2,
+            }))
+            .await
+            .unwrap();
+
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.page, 2);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_runs_single_model_transaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+
+        repo.transaction(|tx| {
+            Box::pin(async move {
+                let mut user = User {
+                    id: 0,
+                    name: "Ada".to_string(),
+                    email: "ada@example.com".to_string(),
+                };
+                tx.insert(&mut user).await?;
+
+                let found = tx.find_by_id(1).await?;
+                assert!(found.is_some());
+
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(repo.count().await.unwrap(), 1);
+    }
+}
