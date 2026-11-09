@@ -40,6 +40,8 @@ tower-cookies = { version = "0.11" }
 dotenvy = { version = "0.15" }
 clap = { version = "4.5", features = ["derive"] }
 anyhow = { version = "1.0" }
+rand = { version = "0.8" }
+base64 = { version = "0.22" }
 cookie = { version = "0.18", features = ["secure", "percent-encode"] }
 sha2 = { version = "0.10" }
 uuid = { version = "1.11", features = ["v4", "serde"] }

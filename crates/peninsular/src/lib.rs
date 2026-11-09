@@ -26,7 +26,12 @@ pub mod testing;
 pub mod view;
 
 pub use app::{AppState, Application, ControllerContext};
-pub use auth::{Authenticate, current_user, current_user_id, sign_in, sign_out};
+pub use auth::{
+    AuthVersion, Authenticate, MemoryRateLimiter, PasswordResetUser, RateLimiter, ResetToken,
+    ResetTokenRecord, ResetTokenStore, SessionStore, SqlxResetTokenStore, SqlxSessionStore,
+    check_login_attempt, check_password_reset, current_user, current_user_id, request_reset,
+    reset_password, sign_in, sign_out, sign_out_all,
+};
 pub use config::{Config, ConfigError, Environment};
 pub use controller::Controller;
 pub use db::{Database, DbError, Dialect};
