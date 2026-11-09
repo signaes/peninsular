@@ -13,5 +13,6 @@ Locked design decisions and milestone plans live in
 - [Controllers](./controllers.md) — `Controller` trait, `ControllerContext`,
   RESTful routing, and plain Axum escape hatches.
 - [Views](./views.md) — rendering `insular` pages and components.
+- [Testing](./testing.md) — `TestApp`, fixtures, coverage, and the `peninsular test` CLI.
 - [Configuration](./configuration.md) — `Peninsular.toml`, environment-specific
   overrides, and environment variables.

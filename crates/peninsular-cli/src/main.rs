@@ -3,6 +3,7 @@
 mod generate;
 mod migrate;
 mod new;
+mod test;
 
 use clap::Parser;
 
@@ -20,6 +21,24 @@ enum Cli {
 
     /// Run database migrations.
     Migrate,
+
+    /// Run the test suite.
+    Test {
+        /// Optional test name or filter.
+        name: Option<String>,
+
+        /// Generate an HTML coverage report with cargo-llvm-cov.
+        #[arg(long)]
+        coverage: bool,
+
+        /// Watch tests and re-run on changes with cargo-watch.
+        #[arg(long)]
+        watch: bool,
+
+        /// Open the coverage report after generating it.
+        #[arg(long, requires = "coverage")]
+        open: bool,
+    },
 
     /// Generate code.
     Generate {
@@ -75,6 +94,12 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied; start the server with `cargo run`");
         }
         Cli::Migrate => migrate::run().await?,
+        Cli::Test {
+            name,
+            coverage,
+            watch,
+            open,
+        } => test::run(&root, name.as_deref(), coverage, watch, open)?,
         Cli::Generate { kind } => match kind {
             GenerateKind::Controller { name } => generate::controller(&root, &name)?,
             GenerateKind::Model { name } => generate::model(&root, &name)?,

@@ -20,7 +20,7 @@ pub fn controller(root: &Path, name: &str) -> Result<()> {
             r#"//! {struct_name} controller.
 
 use axum::response::{{Html, IntoResponse, Response}};
-use peninsular::{{AppState, Controller, Error}};
+use peninsular::{{Controller, ControllerContext, Error}};
 
 /// RESTful controller for {struct_name}.
 #[derive(Clone)]
@@ -31,9 +31,8 @@ impl Controller for {struct_name}Controller {{
         "/{module_name}"
     }}
 
-    async fn index(state: AppState) -> Result<Response, Error> {{
-        let html = state.view.render_page("index", &serde_json::json!({{}}))?;
-        Ok(Html(html).into_response())
+    async fn index(_ctx: ControllerContext) -> Result<Response, Error> {{
+        Ok(Html(format!("<h1>{struct_name}</h1>")).into_response())
     }}
 }}
 "#
@@ -42,6 +41,40 @@ impl Controller for {struct_name}Controller {{
     .with_context(|| format!("failed to write {}", file_path.display()))?;
 
     update_module_index(root, "src/controllers", &module_name)?;
+    generate_controller_test(root, &module_name, &struct_name)?;
+
+    Ok(())
+}
+
+fn generate_controller_test(root: &Path, module_name: &str, struct_name: &str) -> Result<()> {
+    let test_path = root.join("tests/controllers").join(format!("{module_name}_test.rs"));
+    ensure_parent(&test_path)?;
+
+    fs::write(
+        &test_path,
+        format!(
+            r#"//! Integration tests for {struct_name}Controller.
+
+use peninsular::TestApp;
+
+use {crate_name}::controllers::{module_name}::{struct_name}Controller;
+
+#[tokio::test]
+async fn index_returns_ok() {{
+    let app = TestApp::new_in(".")
+        .await
+        .unwrap()
+        .resource::<{struct_name}Controller>();
+
+    let response = app.get("/{module_name}").await.unwrap();
+
+    response.assert_ok().assert_contains("{struct_name}");
+}}
+"#,
+            crate_name = crate_name(root)?
+        ),
+    )
+    .with_context(|| format!("failed to write {}", test_path.display()))?;
 
     Ok(())
 }
@@ -73,6 +106,39 @@ pub struct {struct_name} {{
     .with_context(|| format!("failed to write {}", file_path.display()))?;
 
     update_module_index(root, "src/models", &module_name)?;
+    generate_model_test(root, &module_name, &struct_name, &table_name)?;
+
+    Ok(())
+}
+
+fn generate_model_test(
+    root: &Path,
+    module_name: &str,
+    struct_name: &str,
+    table_name: &str,
+) -> Result<()> {
+    let test_path = root.join("tests/models").join(format!("{module_name}_test.rs"));
+    ensure_parent(&test_path)?;
+
+    fs::write(
+        &test_path,
+        format!(
+            r#"//! Integration tests for {struct_name}.
+
+use {crate_name}::models::{module_name}::{struct_name};
+
+#[test]
+fn model_metadata_is_correct() {{
+    assert_eq!({struct_name}::TABLE_NAME, "{table_name}");
+    assert_eq!({struct_name}::PRIMARY_KEY, "id");
+    assert_eq!({struct_name}::COLUMNS, &["id"]);
+    assert_eq!({struct_name}::NON_PK_COLUMNS, &[] as &[&str]);
+}}
+"#,
+            crate_name = crate_name(root)?
+        ),
+    )
+    .with_context(|| format!("failed to write {}", test_path.display()))?;
 
     Ok(())
 }
@@ -193,6 +259,32 @@ fn to_pascal_case(name: &str) -> String {
     result
 }
 
+fn crate_name(root: &Path) -> Result<String> {
+    let path = root.join("Cargo.toml");
+    let contents = fs::read_to_string(&path)
+        .with_context(|| format!("failed to read {}", path.display()))?;
+
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("name") {
+            let rest = rest.trim_start();
+            if let Some(value) = rest.strip_prefix('=') {
+                let name = value
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .to_string();
+
+                if !name.is_empty() {
+                    return Ok(name);
+                }
+            }
+        }
+    }
+
+    anyhow::bail!("could not find package name in {}", path.display())
+}
+
 fn pluralize(word: &str) -> String {
     if word.ends_with('s') {
         word.to_string()
@@ -223,23 +315,35 @@ mod tests {
     #[test]
     fn controller_generates_file_and_updates_index() {
         let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("Cargo.toml"),
+            "[package]\nname = \"my_app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
 
         controller(root.path(), "Posts").unwrap();
 
         assert!(root.path().join("src/controllers/posts.rs").exists());
         let index = fs::read_to_string(root.path().join("src/controllers.rs")).unwrap();
         assert!(index.contains("pub mod posts;"));
+        assert!(root.path().join("tests/controllers/posts_test.rs").exists());
     }
 
     #[test]
     fn model_generates_file_and_updates_index() {
         let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("Cargo.toml"),
+            "[package]\nname = \"my_app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
 
         model(root.path(), "Post").unwrap();
 
         assert!(root.path().join("src/models/post.rs").exists());
         let index = fs::read_to_string(root.path().join("src/models.rs")).unwrap();
         assert!(index.contains("pub mod post;"));
+        assert!(root.path().join("tests/models/post_test.rs").exists());
     }
 
     #[test]
