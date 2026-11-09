@@ -20,10 +20,13 @@ familiar from larger frameworks while staying close to Axum escape hatches.
 - **M2** — background job queue: Solid Queue-style SQLite table, `Job` +
   `Perform` traits, `#[derive(Job)]`, dedicated worker binary, and
   `ControllerContext::enqueue`.
-- **Post-M2** — email sender trait with dev backends, form/model validation
-  helpers, `Query` builder for repositories, TOML-based i18n, hardened CSRF
-  (safe-method rejection, double-submit cookie, token rotation on login), and
-  password reset flow with secure tokens.
+- **Post-M2 (implemented)** — email sender trait with dev backends, form/model
+  validation helpers, `Query` builder for repositories, TOML-based i18n,
+  hardened CSRF (safe-method rejection, double-submit cookie, token rotation on
+  login, `CsrfForm` extractor), and password reset flow with secure tokens,
+  rate limiting, and session invalidation.
+- **Future** — admin interface scaffolding, WebSockets/SSE, and full-text
+  search/advanced query scopes.
 
 ## Documentation
 
@@ -234,21 +237,35 @@ See [`docs/i18n.md`](./docs/i18n.md).
 
 ## CSRF protection
 
-Render the session token in forms:
+Render the session token in forms with `ControllerContext::csrf_token()`:
 
 ```rust
-let token = peninsular::csrf::token(ctx.session());
+let page = ctx.view().render_page(
+    "posts/new",
+    serde_json::json!({ "csrf_token": ctx.csrf_token() }),
+)?;
 ```
 
-Validate submissions with method-aware verification:
+For HTML forms, use the `CsrfForm<T>` extractor to validate the token
+automatically:
 
 ```rust
-use axum::http::Method;
-use peninsular::csrf::Csrf;
+use peninsular::{CsrfForm, HasCsrfToken};
+use serde::Deserialize;
 
-let csrf = Csrf::new();
-if !csrf.verify(ctx.session(), supplied_token, &Method::POST) {
-    return Err(Error::Forbidden);
+#[derive(Debug, Deserialize)]
+struct PostForm {
+    csrf_token: String,
+    title: String,
+    body: String,
+}
+
+impl HasCsrfToken for PostForm {
+    fn csrf_token(&self) -> &str { &self.csrf_token }
+}
+
+async fn create(CsrfForm(form): CsrfForm<PostForm>) -> Result<Response, Error> {
+    // form.title and form.body are safe to use
 }
 ```
 
@@ -356,7 +373,8 @@ registry details.
 - `crates/peninsular` — framework library.
 - `crates/peninsular-macros` — `#[derive(CrudModel)]` and future proc macros.
 - `crates/peninsular-cli` — `peninsular` binary.
-- `examples/hello` — demo app exercising M0/M1 features.
+- `examples/hello` — demo app exercising auth, password reset, repositories, and
+  background jobs.
 
 ## License
 
