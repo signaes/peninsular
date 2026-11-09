@@ -1,6 +1,6 @@
 # Peninsular Architecture
 
-Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09.
+Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09.
 
 Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite/Postgres, and the `insular` HTML component library.
 
@@ -28,6 +28,7 @@ Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits 
 | 5 | View root at `app/views/` | Subdirectories: `pages/`, `components/`, `layouts/`. |
 | 6 | Small CLI in M0 | `peninsular new`, `serve`, `migrate`, `generate`. |
 | 7 | Built-ins in M0 | Cookie sessions + flash, CSRF tokens, dev/prod error pages, auth scaffold (trait + route hook). |
+| 8 | Views carry the `mrk::Node` AST until response time | `Page` and `Fragment` wrap `Vec<mrk::Node>` so peninsular can apply layouts, middleware, and HTMX partials before stringification. Axum `IntoResponse` lives behind a feature flag. |
 
 ## Workspace layout
 
@@ -113,6 +114,13 @@ Public modules:
 
 - `ViewEngine::load(app_root.join("app/views"))` at startup.
 - `render_page("name", props)` and `render_component("tag", props)` helpers convert any `Serialize` type into `insular::Value`.
+- Handlers return `Page` (full page) or `Fragment` (partial). Both carry `Vec<mrk::Node>` until the framework converts them to an HTTP response, so peninsular can:
+  - Apply the site layout at the framework level.
+  - Run middleware that transforms the AST (CSRF meta tags, nonce attributes, tracing IDs).
+  - Render HTMX/salt-bridge requests as fragments without the layout.
+  - Cache the AST for static-ish pages and stringify per request only when needed.
+- Layout wrapping uses an insular template with a `<slot>` for v0.1. Framework-level AST layout injection is a future optimization.
+- `IntoResponse` for Axum lives in `peninsular::axum` and is gated by the `axum` feature.
 - Asset routes mounted automatically:
   - `/islands/*` — island JS/CSS and generated `.view.js`.
   - `/salt/{hash}` — tree-shaken Salt bundles.
@@ -255,3 +263,42 @@ Controllers must not talk to models or the database directly. All persistence go
 - Transactions in M1 include both single-model `SqlxRepository::transaction` and multi-model `ControllerContext::transaction`.
 - `Pagination` requires explicit `page` and `per_page`; controllers use `ctx.config.default_per_page` when they want the configured default.
 - Middleware layers are applied in `Application::router()` and `Application::run()` after all routes are mounted, ensuring controllers see `Extension<Session>`.
+
+## View pipeline architecture
+
+Status: design locked on 2026-11-09; implementation in progress.
+
+### Goal
+
+Controllers should return typed view values (`Page` or `Fragment`) that carry the `mrk::Node` AST until the framework produces the final HTTP response. This lets peninsular apply layouts, run AST middleware, and handle HTMX partials without changing handler code.
+
+### Core types
+
+- `peninsular::view::Page` — `Vec<mrk::Node>`, optional title, status code.
+- `peninsular::view::Fragment` — `Vec<mrk::Node>`, status code.
+- `peninsular::view::PageOrFragment` — enum for handlers that branch on `HX-Request`.
+
+Both types are framework-neutral. Axum conversion lives in `peninsular::axum` behind the `axum` feature.
+
+### Layout wrapping
+
+v0.1 uses an insular layout template with a `<slot>`:
+
+1. Handler returns `Page::from_template(site, "pages/user.html", props)?`.
+2. Framework renders the layout template (`layouts/app.html`) with props plus a `body` slot containing the page's rendered HTML.
+
+This keeps layout composition inside insular. Because `Page` carries the AST, a future optimization can parse the layout once and inject the AST directly instead of stringifying twice.
+
+### Middleware on the AST
+
+Middleware receives `&mut Page` plus request headers and can mutate the AST before stringification. Example: inject a CSRF `<meta>` tag or request-scoped nonce attributes. Fragment middleware is deferred until a concrete use case appears.
+
+### HTMX / salt-bridge partials
+
+`wants_fragment(headers)` returns true when `HX-Request`, `X-Insular-Bridge`, or `X-Insular-Component` is present. A handler can return `PageOrFragment` so the same route serves full pages and partial component renders.
+
+### Decisions
+
+- `Page` and `Fragment` are peninsular types; insular stays framework-neutral.
+- Layout is an insular template with a slot for v0.1.
+- Axum `IntoResponse` is gated by the `axum` feature so the core library is testable without a server runtime.

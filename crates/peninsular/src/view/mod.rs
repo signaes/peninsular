@@ -5,6 +5,11 @@ use std::path::{Path, PathBuf};
 use insular::{Props, Value, ViewEngine, ViewEngineError};
 use serde::Serialize;
 
+pub use page::{Fragment, Page, PageOrFragment};
+
+mod axum;
+mod page;
+
 /// A loaded view engine that renders `insular` pages and components.
 #[derive(Debug, Clone)]
 pub struct View {
@@ -53,17 +58,17 @@ impl View {
     }
 
     /// Render a page by name through the default layout.
-    pub fn render_page(&self, name: &str, props: impl Serialize) -> Result<String, ViewError> {
-        let props = serialize_props(props)?;
-
-        Ok(self.engine.render_page(name, &props, None)?)
+    pub fn render_page(&self, name: &str, props: impl Serialize) -> Result<Page, ViewError> {
+        Page::from_template(self, name, props)
     }
 
     /// Render a component by tag name.
-    pub fn render_component(&self, tag: &str, props: impl Serialize) -> Result<String, ViewError> {
-        let props = serialize_props(props)?;
-
-        Ok(self.engine.render(tag, &props)?)
+    pub fn render_component(
+        &self,
+        tag: &str,
+        props: impl Serialize,
+    ) -> Result<Fragment, ViewError> {
+        Fragment::from_component(self, tag, props)
     }
 
     /// Return the path to the view root.
@@ -77,7 +82,8 @@ impl View {
     }
 }
 
-fn serialize_props(value: impl Serialize) -> Result<Props, serde_json::Error> {
+/// Serialize any `Serialize` value into `insular::Props`.
+pub fn serialize_props(value: impl Serialize) -> Result<Props, serde_json::Error> {
     let json = serde_json::to_value(value)?;
 
     Ok(json_to_props(&json))

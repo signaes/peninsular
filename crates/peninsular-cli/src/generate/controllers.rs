@@ -35,7 +35,7 @@ fn controller_source(module_name: &str, model_module: &str, struct_name: &str) -
     format!(
         r#"//! {struct_name} controller.
 
-use axum::response::{{Html, IntoResponse, Redirect, Response}};
+use axum::response::{{IntoResponse, Redirect, Response}};
 use peninsular::{{Controller, ControllerContext, Error, Repository}};
 
 use crate::models::{model_module}::{struct_name};
@@ -53,7 +53,7 @@ impl Controller for {struct_name}Controller {{
         let mut repo = ctx.repository::<{struct_name}>();
         let records = repo.find_all(None).await?;
 
-        let html = ctx.view().render_page(
+        let page = ctx.view().render_page(
             "{module_name}/index",
             serde_json::json!({{
                 "title": "All {struct_name}s",
@@ -61,22 +61,22 @@ impl Controller for {struct_name}Controller {{
             }}),
         )?;
 
-        Ok(Html(html).into_response())
+        Ok(page.into_response())
     }}
 
     async fn new(ctx: ControllerContext) -> Result<Response, Error> {{
-        let html = ctx.view().render_page(
+        let page = ctx.view().render_page(
             "{module_name}/new",
             serde_json::json!({{ "title": "New {struct_name}" }}),
         )?;
-        Ok(Html(html).into_response())
+        Ok(page.into_response())
     }}
 
     async fn show(ctx: ControllerContext, id: i64) -> Result<Response, Error> {{
         let mut repo = ctx.repository::<{struct_name}>();
         let record = repo.find_by_id(id).await?.ok_or(Error::NotFound)?;
 
-        let html = ctx.view().render_page(
+        let page = ctx.view().render_page(
             "{module_name}/show",
             serde_json::json!({{
                 "title": record.title.clone(),
@@ -84,7 +84,7 @@ impl Controller for {struct_name}Controller {{
             }}),
         )?;
 
-        Ok(Html(html).into_response())
+        Ok(page.into_response())
     }}
 
     async fn create(_ctx: ControllerContext) -> Result<Response, Error> {{
@@ -96,12 +96,12 @@ impl Controller for {struct_name}Controller {{
         let mut repo = ctx.repository::<{struct_name}>();
         let record = repo.find_by_id(id).await?.ok_or(Error::NotFound)?;
 
-        let html = ctx.view().render_page(
+        let page = ctx.view().render_page(
             "{module_name}/edit",
             serde_json::json!({{ "record": record }}),
         )?;
 
-        Ok(Html(html).into_response())
+        Ok(page.into_response())
     }}
 
     async fn update(_ctx: ControllerContext, _id: i64) -> Result<Response, Error> {{

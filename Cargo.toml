@@ -15,6 +15,7 @@ peninsular = { path = "crates/peninsular", version = "0.1.0" }
 peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0" }
 peninsular-cli = { path = "crates/peninsular-cli", version = "0.1.0" }
 insular = { path = "../insular/crates/insular" }
+mrk = { path = "../mrk" }
 axum = { version = "0.8" }
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio-rustls",
