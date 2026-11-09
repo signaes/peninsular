@@ -15,7 +15,8 @@ familiar from larger frameworks while staying close to Axum escape hatches.
   scaffold, testing harness, CLI, and the `hello` example.
 - **M1** — persistence layer refactor: controllers talk to repositories, not
   models or the database directly. `Repository<T>` trait with a default SQLite
-  SQLx implementation, `ControllerContext`, and `Config::default_per_page`.
+  SQLx implementation, `ControllerContext`, multi-model transactions, and
+  `Config::default_per_page`.
 
 ## Documentation
 
@@ -46,6 +47,7 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular new <name>` — scaffold a new application.
 - `peninsular serve` — run pending migrations and start the dev server.
 - `peninsular migrate` — apply pending migrations.
+- `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
 - `peninsular generate controller <name>` — scaffold a controller module.
 - `peninsular generate model <name>` — scaffold a model module.
 - `peninsular generate migration <name>` — scaffold SQLite and Postgres migration
@@ -192,13 +194,22 @@ use my_app::controllers::posts::PostsController;
 
 #[tokio::test]
 async fn lists_posts() {
-    let app = TestApp::new_in(std::env::current_dir().unwrap())
+    let app = TestApp::new_in(".")
         .await
         .unwrap()
         .resource::<PostsController>();
-    // issue requests ...
+
+    let response = app.get("/posts").await.unwrap();
+    response.assert_ok().assert_contains("Posts");
 }
 ```
+
+`TestApp` also provides `repository<T>()`, `seed(...)`, and helpers for JSON and
+form requests. Run the suite with `peninsular test`, watch with
+`peninsular test --watch`, and generate a coverage report with
+`peninsular test --coverage`.
+
+See [`docs/testing.md`](./docs/testing.md) for the full testing guide.
 
 ## Repository structure
 

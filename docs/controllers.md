@@ -53,6 +53,8 @@ provides:
 - `view()` — reference to the `View` engine.
 - `session()` — reference to the current `Session`.
 - `repository::<T>()` — a `SqlxRepository<'_, T>` for the given model.
+- `transaction(...)` — run a multi-model transaction with automatic rollback on
+  error.
 
 It intentionally does **not** expose the raw `Database` handle. Controllers talk
 to persistence through repositories.
