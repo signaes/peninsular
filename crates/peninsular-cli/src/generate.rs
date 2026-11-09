@@ -128,7 +128,9 @@ impl Controller for {struct_name}Controller {{
 }
 
 fn generate_controller_test(root: &Path, module_name: &str, struct_name: &str) -> Result<()> {
-    let test_path = root.join("tests/controllers").join(format!("{module_name}_test.rs"));
+    let test_path = root
+        .join("tests/controllers")
+        .join(format!("{module_name}_test.rs"));
     ensure_parent(&test_path)?;
 
     fs::write(
@@ -209,7 +211,9 @@ fn generate_model_test(
     struct_name: &str,
     table_name: &str,
 ) -> Result<()> {
-    let test_path = root.join("tests/models").join(format!("{module_name}_test.rs"));
+    let test_path = root
+        .join("tests/models")
+        .join(format!("{module_name}_test.rs"));
     ensure_parent(&test_path)?;
 
     fs::write(
@@ -449,8 +453,8 @@ fn next_migration_prefix(root: &Path) -> Result<String> {
 
 fn crate_name(root: &Path) -> Result<String> {
     let path = root.join("Cargo.toml");
-    let contents = fs::read_to_string(&path)
-        .with_context(|| format!("failed to read {}", path.display()))?;
+    let contents =
+        fs::read_to_string(&path).with_context(|| format!("failed to read {}", path.display()))?;
 
     for line in contents.lines() {
         let trimmed = line.trim();
@@ -605,7 +609,9 @@ mod tests {
         assert!(sqlite_migrations.iter().any(|f| f.contains("create_post")));
 
         let sqlite_sql = fs::read_to_string(
-            root.path().join("migrations/sqlite").join(&sqlite_migrations[0]),
+            root.path()
+                .join("migrations/sqlite")
+                .join(&sqlite_migrations[0]),
         )
         .unwrap();
         assert!(sqlite_sql.contains("CREATE TABLE posts"));

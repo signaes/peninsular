@@ -6,13 +6,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 
 /// Run the application test suite with optional coverage or watch mode.
-pub fn run(
-    root: &Path,
-    name: Option<&str>,
-    coverage: bool,
-    watch: bool,
-    open: bool,
-) -> Result<()> {
+pub fn run(root: &Path, name: Option<&str>, coverage: bool, watch: bool, open: bool) -> Result<()> {
     if coverage && watch {
         bail!("--coverage and --watch cannot be used together");
     }
@@ -108,9 +102,7 @@ fn ensure_binary(binary: &str, install_hint: &str) -> Result<()> {
         .unwrap_or(false);
 
     if !found {
-        anyhow::bail!(
-            "`{binary}` was not found. Install it with `{install_hint}` and try again."
-        );
+        anyhow::bail!("`{binary}` was not found. Install it with `{install_hint}` and try again.");
     }
 
     Ok(())
@@ -122,7 +114,9 @@ fn open_html(path: &Path) -> Result<()> {
     } else if cfg!(target_os = "linux") {
         Command::new("xdg-open").arg(path).status()
     } else {
-        anyhow::bail!("automatically opening the coverage report is not supported on this platform");
+        anyhow::bail!(
+            "automatically opening the coverage report is not supported on this platform"
+        );
     };
 
     status.context("failed to open coverage report")?;

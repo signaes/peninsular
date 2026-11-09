@@ -32,7 +32,9 @@ pub use db::{Database, DbError, Dialect};
 pub use error::Error;
 pub use model::{Model, ModelError};
 pub use peninsular_macros::CrudModel;
-pub use repository::{Paginated, Pagination, Repository, SqlxModel, SqlxRepository, SqlxTransaction};
+pub use repository::{
+    Paginated, Pagination, Repository, SqlxModel, SqlxRepository, SqlxTransaction,
+};
 pub use session::Session;
 pub use testing::TestApp;
 pub use view::{View, ViewError};

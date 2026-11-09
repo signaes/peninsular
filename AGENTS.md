@@ -20,13 +20,28 @@
 
 ## Checks
 
+Run the standard checks with `just`:
+
+```sh
+just check
+```
+
+Or with the shell script (no extra tools required):
+
+```sh
+./scripts/check.sh
+```
+
+Both run:
+
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo doc --workspace --no-deps
-cargo machete
 ```
+
+Optionally run `cargo machete` to detect unused dependencies.
 
 ## Rust rules
 

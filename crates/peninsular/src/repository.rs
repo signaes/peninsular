@@ -254,7 +254,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
 
 /// A transaction context that can spawn repositories for any model type.
 ///
-/// Passed to the closure given to [`ControllerContext::transaction`] and
+/// Passed to the closure given to [`crate::ControllerContext::transaction`] and
 /// [`SqlxRepository::transaction`]. In M1 this only supports SQLite.
 pub struct SqlxTransaction<'tx> {
     tx: &'tx mut sqlx::Transaction<'static, sqlx::Sqlite>,

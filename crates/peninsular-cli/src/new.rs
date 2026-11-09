@@ -78,7 +78,10 @@ fn cargo_toml(name: &str, peninsular_path: &Path, project_root: &Path) -> String
         .expect("peninsular path should be <workspace>/crates/peninsular");
 
     let mrk = relative_path(project_root, &peninsular_workspace.join("../mrk"));
-    let mrk_components = relative_path(project_root, &peninsular_workspace.join("../mrk-components"));
+    let mrk_components = relative_path(
+        project_root,
+        &peninsular_workspace.join("../mrk-components"),
+    );
     let mrk_css = relative_path(project_root, &peninsular_workspace.join("../mrk-css"));
 
     format!(

@@ -123,11 +123,7 @@ impl TestApp {
     }
 
     /// Send a `POST` request with a URL-encoded form body.
-    pub async fn post_form(
-        &self,
-        path: &str,
-        body: impl Serialize,
-    ) -> Result<TestResponse, Error> {
+    pub async fn post_form(&self, path: &str, body: impl Serialize) -> Result<TestResponse, Error> {
         let body = serde_urlencoded::to_string(&body)
             .map_err(|err| Error::Internal(format!("failed to serialize form: {err}")))?;
 
@@ -316,7 +312,10 @@ impl TestResponse {
             .get(name)
             .map(|value| value.to_str().unwrap_or(""))
             .unwrap_or("");
-        assert_eq!(actual, value, "expected header {name} = {value:?}, got {actual:?}");
+        assert_eq!(
+            actual, value,
+            "expected header {name} = {value:?}, got {actual:?}"
+        );
         self
     }
 }
@@ -324,7 +323,10 @@ impl TestResponse {
 /// Connect to a temporary SQLite database for unit tests that do not need a
 /// full `TestApp`.
 pub async fn test_database() -> Result<Database, DbError> {
-    let url = format!("sqlite:file:test_{}?mode=memory&cache=shared", uuid::Uuid::new_v4());
+    let url = format!(
+        "sqlite:file:test_{}?mode=memory&cache=shared",
+        uuid::Uuid::new_v4()
+    );
     Database::connect(&url).await
 }
 
@@ -377,9 +379,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_response_text_decodes_body() {
-        let response = Response::builder()
-            .body(Body::from("hello"))
-            .unwrap();
+        let response = Response::builder().body(Body::from("hello")).unwrap();
         let test_response = TestResponse::new(response).await;
 
         assert_eq!(test_response.text(), "hello");
