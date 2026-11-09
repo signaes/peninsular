@@ -264,6 +264,44 @@ Controllers must not talk to models or the database directly. All persistence go
 - `Pagination` requires explicit `page` and `per_page`; controllers use `ctx.config.default_per_page` when they want the configured default.
 - Middleware layers are applied in `Application::router()` and `Application::run()` after all routes are mounted, ensuring controllers see `Extension<Session>`.
 
+## Post-M2 roadmap and known gaps
+
+The framework covers the happy path for M0–M2. The following areas are
+deliberately deferred and should be revisited soon:
+
+### View pipeline deferred work
+
+- `PageMiddleware` trait and registration hook for AST transformations
+  (CSRF meta tags, nonce attributes, tracing IDs, user-theme classes).
+- Framework-level layout AST injection: parse the layout once, clone per
+  request, and inject the handler's `mrk::Node` tree into a `<slot>` instead of
+  stringifying twice.
+
+### Auth hardening
+
+Current auth is a scaffold. The long tail includes:
+
+- Password reset flow with secure tokens.
+- Session listing and revocation.
+- CSRF edge cases (double-submit cookies, safe methods, login flows).
+- Rate limiting for sign-in, sign-up, and password reset endpoints.
+
+### Email interface
+
+Add a framework-level email sender trait. The dev backend should write emails
+to disk or stdout so development and tests need no SMTP dependency. Production
+backends can implement SMTP, SendGrid, etc.
+
+### Broader framework surface
+
+Rails encodes decades of edge cases that Peninsular has not reached yet:
+
+- Validation helpers and form error handling.
+- Query ergonomics beyond `Repository` (scopes, filtering, search).
+- Internationalization (i18n) and locale-aware formatting.
+- Admin interface scaffolding.
+- WebSockets / server-sent events.
+
 ## View pipeline architecture
 
 Status: design locked on 2026-11-09; implementation in progress.
