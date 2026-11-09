@@ -1,5 +1,6 @@
 //! Peninsular CLI.
 
+mod docs;
 mod generate;
 mod migrate;
 mod new;
@@ -21,6 +22,16 @@ enum Cli {
 
     /// Run database migrations.
     Migrate,
+
+    /// Read built-in documentation.
+    Docs {
+        /// Documentation topic to display.
+        topic: Option<String>,
+
+        /// List available topics.
+        #[arg(long)]
+        list: bool,
+    },
 
     /// Run the test suite.
     Test {
@@ -94,6 +105,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied; start the server with `cargo run`");
         }
         Cli::Migrate => migrate::run().await?,
+        Cli::Docs { topic, list } => docs::run(topic.as_deref(), list)?,
         Cli::Test {
             name,
             coverage,
