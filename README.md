@@ -17,6 +17,9 @@ familiar from larger frameworks while staying close to Axum escape hatches.
   models or the database directly. `Repository<T>` trait with a default SQLite
   SQLx implementation, `ControllerContext`, multi-model transactions, and
   `Config::default_per_page`.
+- **M2** — background job queue: Solid Queue-style SQLite table, `Job` +
+  `Perform` traits, `#[derive(Job)]`, dedicated worker binary, and
+  `ControllerContext::enqueue`.
 
 ## Documentation
 
@@ -211,6 +214,37 @@ form requests. Run the suite with `peninsular test`, watch with
 `peninsular test --coverage`.
 
 See [`docs/testing.md`](./docs/testing.md) for the full testing guide.
+
+## Background jobs
+
+Define a job, enqueue it from a controller, and run the worker binary:
+
+```rust
+use peninsular::jobs::{Job, Perform, JobError};
+use peninsular_macros::Job;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Job)]
+#[job(queue = "default", max_attempts = 5)]
+struct SendEmail { to: String }
+
+impl Perform for SendEmail {
+    async fn perform(self) -> Result<(), JobError> {
+        // send email
+        Ok(())
+    }
+}
+```
+
+```rust
+ctx.enqueue(SendEmail { to: "user@example.com".into() }).await?;
+```
+
+```sh
+cargo run --bin jobs
+```
+
+See [`docs/jobs.md`](./docs/jobs.md) for configuration, retries, testing, and
+registry details.
 
 ## Repository structure
 

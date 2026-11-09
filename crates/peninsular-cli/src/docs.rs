@@ -56,6 +56,11 @@ const TOPICS: &[Topic] = &[
         title: "Configuration",
         source: include_str!("../../../docs/configuration.md"),
     },
+    Topic {
+        name: "jobs",
+        title: "Background jobs",
+        source: include_str!("../../../docs/jobs.md"),
+    },
 ];
 
 /// Run the docs viewer.

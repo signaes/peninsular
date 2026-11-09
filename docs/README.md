@@ -17,3 +17,5 @@ Locked design decisions and milestone plans live in
 - [Patterns](./patterns.md) — copy-paste recipes for CRUD, migrations, transactions, and tests.
 - [Configuration](./configuration.md) — `Peninsular.toml`, environment-specific
   overrides, and environment variables.
+- [Background jobs](./jobs.md) — defining, enqueueing, and running Solid
+  Queue-style background jobs.
