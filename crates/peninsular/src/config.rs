@@ -51,6 +51,7 @@ struct ConfigFile {
 struct ApplicationConfig {
     name: Option<String>,
     env: Option<String>,
+    default_per_page: Option<u32>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -108,6 +109,9 @@ pub struct Config {
 
     /// Session cookie name.
     pub cookie_name: String,
+
+    /// Default number of records per page when paginating results.
+    pub default_per_page: u32,
 }
 
 /// Errors that can occur while loading configuration.
@@ -230,6 +234,7 @@ impl Config {
             cookie_name: sessions
                 .cookie_name
                 .unwrap_or_else(|| "peninsular_session".to_string()),
+            default_per_page: app.default_per_page.unwrap_or(25).max(1),
         }
     }
 
@@ -256,6 +261,12 @@ impl Config {
 
         if let Ok(name) = std::env::var("PENINSULAR_COOKIE_NAME") {
             config.cookie_name = name;
+        }
+
+        if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE")
+            && let Some(per_page) = value.parse::<u32>().ok().filter(|n| *n > 0)
+        {
+            config.default_per_page = per_page;
         }
     }
 }
@@ -288,6 +299,7 @@ mod tests {
         assert!(config.auto_migrate);
         assert_eq!(config.default_layout, "application");
         assert!(!config.secret_key.is_empty());
+        assert_eq!(config.default_per_page, 25);
     }
 
     #[test]
@@ -301,6 +313,7 @@ mod tests {
             r#"
 [application]
 name = "blog"
+default_per_page = 10
 
 [server]
 bind = "0.0.0.0:8080"
@@ -329,6 +342,7 @@ cookie_name = "blog_session"
         assert_eq!(config.default_layout, "site");
         assert_eq!(config.secret_key, "super-secret");
         assert_eq!(config.cookie_name, "blog_session");
+        assert_eq!(config.default_per_page, 10);
     }
 
     #[test]
@@ -385,6 +399,7 @@ url = "sqlite:./dev.db"
                 ("PENINSULAR_DATABASE_URL", Some("postgres://localhost/app")),
                 ("PENINSULAR_BIND", Some("127.0.0.1:9000")),
                 ("PENINSULAR_SECRET_KEY", Some("from-env")),
+                ("PENINSULAR_DEFAULT_PER_PAGE", Some("50")),
             ],
             || {
                 let config = Config::load_from(root.path()).unwrap();
@@ -392,6 +407,7 @@ url = "sqlite:./dev.db"
                 assert_eq!(config.database_url, "postgres://localhost/app");
                 assert_eq!(config.bind, "127.0.0.1:9000");
                 assert_eq!(config.secret_key, "from-env");
+                assert_eq!(config.default_per_page, 50);
             },
         );
     }

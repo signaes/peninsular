@@ -27,6 +27,7 @@ async fn lists_seed_posts() {
 
     assert!(body.contains("Hello, world!"));
     assert!(body.contains("Second post"));
+    assert!(body.contains("Second post"));
 }
 
 #[tokio::test]

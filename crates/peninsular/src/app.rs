@@ -12,6 +12,8 @@ use crate::Error;
 use crate::config::Config;
 use crate::controller::Controller;
 use crate::db::Database;
+use crate::repository::{SqlxModel, SqlxRepository};
+use crate::session::Session;
 use crate::view::View;
 
 /// Shared application state passed to every handler.
@@ -25,6 +27,53 @@ pub struct AppState {
 
     /// View engine.
     pub view: View,
+}
+
+/// Per-request context passed to controller actions.
+///
+/// `ControllerContext` exposes configuration, the view engine, the session,
+/// and a repository factory. It intentionally does not expose the raw
+/// [`Database`] handle; controllers talk to persistence through
+/// [`Repository`](crate::repository::Repository).
+#[derive(Clone)]
+pub struct ControllerContext {
+    config: Arc<Config>,
+    view: View,
+    session: Session,
+    db: Database,
+}
+
+impl ControllerContext {
+    /// Build a context from shared state and the current request session.
+    pub fn new(state: AppState, session: Session) -> Self {
+        Self {
+            config: state.config,
+            view: state.view,
+            session,
+            db: state.db,
+        }
+    }
+
+    /// Return a reference to the application configuration.
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Return a reference to the view engine.
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// Return a reference to the current session.
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    /// Return a repository for the given model type backed by the shared
+    /// database handle.
+    pub fn repository<T: SqlxModel>(&self) -> SqlxRepository<'_, T> {
+        SqlxRepository::new(&self.db)
+    }
 }
 
 /// The main Peninsular application builder.
@@ -58,13 +107,7 @@ impl Application {
             state.config.env.name()
         );
 
-        let router = Router::new()
-            .layer(axum::middleware::from_fn_with_state(
-                state.clone(),
-                crate::session::session_layer,
-            ))
-            .layer(CookieManagerLayer::default())
-            .layer(TraceLayer::new_for_http());
+        let router = Router::new();
 
         Ok(Self { state, router })
     }
@@ -78,7 +121,15 @@ impl Application {
     ///
     /// Useful for integration tests that use `tower::ServiceExt::oneshot`.
     pub fn router(&self) -> Router<()> {
-        self.router.clone().with_state(self.state.clone())
+        self.router
+            .clone()
+            .layer(axum::middleware::from_fn_with_state(
+                self.state.clone(),
+                crate::session::session_layer,
+            ))
+            .layer(CookieManagerLayer::default())
+            .layer(TraceLayer::new_for_http())
+            .with_state(self.state.clone())
     }
 
     /// Mount a plain Axum route.
@@ -103,7 +154,15 @@ impl Application {
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidInput, err))?;
 
         let listener = tokio::net::TcpListener::bind(bind).await?;
-        let router = self.router.with_state(self.state);
+        let router = self
+            .router
+            .layer(axum::middleware::from_fn_with_state(
+                self.state.clone(),
+                crate::session::session_layer,
+            ))
+            .layer(CookieManagerLayer::default())
+            .layer(TraceLayer::new_for_http())
+            .with_state(self.state);
 
         axum::serve(listener, router).await
     }

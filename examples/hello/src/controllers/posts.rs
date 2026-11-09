@@ -1,7 +1,7 @@
 //! Posts controller.
 
 use axum::response::{Html, IntoResponse, Response};
-use peninsular::{AppState, Controller, Error, Model};
+use peninsular::{Controller, ControllerContext, Error, Repository};
 
 use crate::models::post::Post;
 
@@ -14,24 +14,24 @@ impl Controller for PostsController {
         "/posts"
     }
 
-    async fn index(state: AppState) -> Result<Response, Error> {
-        let posts = Post::find_all(&state.db).await?;
-        let html = state.view.render_page(
+    async fn index(ctx: ControllerContext) -> Result<Response, Error> {
+        let mut repo = ctx.repository::<Post>();
+        let posts = repo.find_all(None).await?;
+        let html = ctx.view().render_page(
             "index",
             serde_json::json!({
                 "title": "All posts",
-                "posts": posts,
+                "posts": posts.items,
             }),
         )?;
 
         Ok(Html(html).into_response())
     }
 
-    async fn show(state: AppState, id: i64) -> Result<Response, Error> {
-        let post = Post::find_by_id(&state.db, id)
-            .await?
-            .ok_or(Error::NotFound)?;
-        let html = state.view.render_page(
+    async fn show(ctx: ControllerContext, id: i64) -> Result<Response, Error> {
+        let mut repo = ctx.repository::<Post>();
+        let post = repo.find_by_id(id).await?.ok_or(Error::NotFound)?;
+        let html = ctx.view().render_page(
             "show",
             serde_json::json!({
                 "title": post.title.clone(),

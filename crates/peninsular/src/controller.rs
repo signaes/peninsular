@@ -3,17 +3,20 @@
 use std::future::Future;
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 
 use crate::Error;
-use crate::app::AppState;
+use crate::app::{AppState, ControllerContext};
+use crate::session::Session;
 
 /// A controller exposes RESTful actions for a resource.
 ///
 /// Implement this trait on a `Clone + Send + Sync + 'static` type and mount it
-/// with `Application::resource::<MyController>()`.
+/// with `Application::resource::<MyController>()`. Actions receive a
+/// [`ControllerContext`] instead of raw [`AppState`] so they interact with
+/// persistence through repositories.
 ///
 /// Unimplemented actions default to returning [`Error::NotFound`].
 pub trait Controller: Clone + Send + Sync + 'static {
@@ -21,37 +24,49 @@ pub trait Controller: Clone + Send + Sync + 'static {
     fn base_path() -> &'static str;
 
     /// List all resources.
-    fn index(_state: AppState) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn index(_ctx: ControllerContext) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Show the form for creating a new resource.
-    fn new(_state: AppState) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn new(_ctx: ControllerContext) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Create a new resource.
-    fn create(_state: AppState) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn create(_ctx: ControllerContext) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Show a single resource.
-    fn show(_state: AppState, _id: i64) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn show(
+        _ctx: ControllerContext,
+        _id: i64,
+    ) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Show the form for editing a resource.
-    fn edit(_state: AppState, _id: i64) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn edit(
+        _ctx: ControllerContext,
+        _id: i64,
+    ) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Update a resource.
-    fn update(_state: AppState, _id: i64) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn update(
+        _ctx: ControllerContext,
+        _id: i64,
+    ) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
     /// Delete a resource.
-    fn destroy(_state: AppState, _id: i64) -> impl Future<Output = Result<Response, Error>> + Send {
+    fn destroy(
+        _ctx: ControllerContext,
+        _id: i64,
+    ) -> impl Future<Output = Result<Response, Error>> + Send {
         std::future::ready(Err(Error::NotFound))
     }
 
@@ -70,42 +85,55 @@ pub trait Controller: Clone + Send + Sync + 'static {
     }
 }
 
-async fn index_handler<C: Controller>(state: State<AppState>) -> Result<Response, Error> {
-    C::index(state.0).await
+async fn index_handler<C: Controller>(
+    state: State<AppState>,
+    Extension(session): Extension<Session>,
+) -> Result<Response, Error> {
+    C::index(ControllerContext::new(state.0, session)).await
 }
 
-async fn new_handler<C: Controller>(state: State<AppState>) -> Result<Response, Error> {
-    C::new(state.0).await
+async fn new_handler<C: Controller>(
+    state: State<AppState>,
+    Extension(session): Extension<Session>,
+) -> Result<Response, Error> {
+    C::new(ControllerContext::new(state.0, session)).await
 }
 
-async fn create_handler<C: Controller>(state: State<AppState>) -> Result<Response, Error> {
-    C::create(state.0).await
+async fn create_handler<C: Controller>(
+    state: State<AppState>,
+    Extension(session): Extension<Session>,
+) -> Result<Response, Error> {
+    C::create(ControllerContext::new(state.0, session)).await
 }
 
 async fn show_handler<C: Controller>(
     state: State<AppState>,
+    Extension(session): Extension<Session>,
     Path(id): Path<i64>,
 ) -> Result<Response, Error> {
-    C::show(state.0, id).await
+    C::show(ControllerContext::new(state.0, session), id).await
 }
 
 async fn edit_handler<C: Controller>(
     state: State<AppState>,
+    Extension(session): Extension<Session>,
     Path(id): Path<i64>,
 ) -> Result<Response, Error> {
-    C::edit(state.0, id).await
+    C::edit(ControllerContext::new(state.0, session), id).await
 }
 
 async fn update_handler<C: Controller>(
     state: State<AppState>,
+    Extension(session): Extension<Session>,
     Path(id): Path<i64>,
 ) -> Result<Response, Error> {
-    C::update(state.0, id).await
+    C::update(ControllerContext::new(state.0, session), id).await
 }
 
 async fn destroy_handler<C: Controller>(
     state: State<AppState>,
+    Extension(session): Extension<Session>,
     Path(id): Path<i64>,
 ) -> Result<Response, Error> {
-    C::destroy(state.0, id).await
+    C::destroy(ControllerContext::new(state.0, session), id).await
 }

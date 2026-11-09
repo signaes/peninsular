@@ -3,7 +3,8 @@
 use proc_macro::TokenStream;
 use quote::quote;
 
-/// Derive macro generating CRUD helpers for a Peninsular model.
+/// Derive macro generating model metadata and SQLx bindings for a Peninsular
+/// model.
 #[proc_macro_derive(CrudModel, attributes(table, primary_key))]
 pub fn derive_crud_model(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::DeriveInput);
@@ -32,47 +33,20 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream, syn::
         .filter(|field| field.ident != primary_key.ident)
         .collect();
 
-    let column_strings: Vec<_> = fields.iter().map(|field| field.ident.to_string()).collect();
-    let non_pk_column_names: Vec<_> = non_primary_fields
+    let column_idents: Vec<_> = fields.iter().map(|field| &field.ident).collect();
+    let non_pk_column_idents: Vec<_> = non_primary_fields
         .iter()
         .map(|field| &field.ident)
-        .collect();
-    let non_pk_column_strings: Vec<_> = non_primary_fields
-        .iter()
-        .map(|field| field.ident.to_string())
         .collect();
 
     let pk_ident = &primary_key.ident;
     let pk_type = &primary_key.ty;
 
-    let column_list = column_strings.join(", ");
-    let non_pk_column_list = non_pk_column_strings.join(", ");
-    let placeholders = (1..=non_primary_fields.len())
-        .map(|n| format!("?{n}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let update_assignments = non_primary_fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| format!("{} = ?{}", field.ident, index + 1))
-        .collect::<Vec<_>>()
-        .join(", ");
-
-    let select_sql = format!("SELECT {column_list} FROM {table_name} WHERE {pk_ident} = ?1");
-    let select_all_sql = format!("SELECT {column_list} FROM {table_name}");
-    let insert_sql =
-        format!("INSERT INTO {table_name} ({non_pk_column_list}) VALUES ({placeholders})");
-    let update_sql = format!(
-        "UPDATE {table_name} SET {update_assignments} WHERE {pk_ident} = ?{}",
-        non_primary_fields.len() + 1
-    );
-    let delete_sql = format!("DELETE FROM {table_name} WHERE {pk_ident} = ?1");
-
-    let bind_non_pk_for_insert = non_pk_column_names.iter().map(|ident| {
+    let bind_non_pk_for_insert = non_pk_column_idents.iter().map(|ident| {
         quote! { query = query.bind(&self.#ident); }
     });
 
-    let bind_non_pk_for_update = non_pk_column_names.iter().map(|ident| {
+    let bind_non_pk_for_update = non_pk_column_idents.iter().map(|ident| {
         quote! { query = query.bind(&self.#ident); }
     });
 
@@ -81,6 +55,8 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream, syn::
         impl peninsular::Model for #struct_name {
             const TABLE_NAME: &'static str = #table_name;
             const PRIMARY_KEY: &'static str = stringify!(#pk_ident);
+            const COLUMNS: &'static [&'static str] = &[#(stringify!(#column_idents)),*];
+            const NON_PK_COLUMNS: &'static [&'static str] = &[#(stringify!(#non_pk_column_idents)),*];
             type Id = #pk_type;
 
             fn id(&self) -> Self::Id {
@@ -90,73 +66,28 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream, syn::
             fn set_id(&mut self, id: Self::Id) {
                 self.#pk_ident = id;
             }
+        }
 
-            async fn find_by_id(
-                db: &peninsular::Database,
-                id: Self::Id,
-            ) -> Result<Option<Self>, peninsular::DbError> {
-                match db {
-                    peninsular::Database::Sqlite(pool) => {
-                        let row = sqlx::query_as::<_, Self>(#select_sql)
-                            .bind(id)
-                            .fetch_optional(pool)
-                            .await?;
-                        Ok(row)
-                    }
-                    _ => Err(peninsular::DbError::UnsupportedOperation),
-                }
+        #[automatically_derived]
+        impl peninsular::SqlxModel for #struct_name {
+            fn bind_for_insert<'q, 's: 'q>(
+                &'s self,
+                mut query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+            ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+                #(#bind_non_pk_for_insert)*
+                query
             }
 
-            async fn find_all(db: &peninsular::Database) -> Result<Vec<Self>, peninsular::DbError> {
-                match db {
-                    peninsular::Database::Sqlite(pool) => {
-                        let rows = sqlx::query_as::<_, Self>(#select_all_sql)
-                            .fetch_all(pool)
-                            .await?;
-                        Ok(rows)
-                    }
-                    _ => Err(peninsular::DbError::UnsupportedOperation),
-                }
+            fn bind_for_update<'q, 's: 'q>(
+                &'s self,
+                mut query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+            ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+                #(#bind_non_pk_for_update)*
+                query
             }
 
-            async fn insert(&mut self, db: &peninsular::Database) -> Result<(), peninsular::DbError> {
-                match db {
-                    peninsular::Database::Sqlite(pool) => {
-                        let mut query = sqlx::query(#insert_sql);
-                        #(#bind_non_pk_for_insert)*
-                        let result = query.execute(pool).await?;
-                        let id = result.last_insert_rowid();
-                        self.set_id(id as Self::Id);
-                        Ok(())
-                    }
-                    _ => Err(peninsular::DbError::UnsupportedOperation),
-                }
-            }
-
-            async fn update(&self, db: &peninsular::Database) -> Result<(), peninsular::DbError> {
-                match db {
-                    peninsular::Database::Sqlite(pool) => {
-                        let mut query = sqlx::query(#update_sql);
-                        #(#bind_non_pk_for_update)*
-                        query = query.bind(self.id());
-                        query.execute(pool).await?;
-                        Ok(())
-                    }
-                    _ => Err(peninsular::DbError::UnsupportedOperation),
-                }
-            }
-
-            async fn delete(&self, db: &peninsular::Database) -> Result<(), peninsular::DbError> {
-                match db {
-                    peninsular::Database::Sqlite(pool) => {
-                        sqlx::query(#delete_sql)
-                            .bind(self.id())
-                            .execute(pool)
-                            .await?;
-                        Ok(())
-                    }
-                    _ => Err(peninsular::DbError::UnsupportedOperation),
-                }
+            fn set_generated_id(&mut self, id: i64) {
+                peninsular::Model::set_id(self, id as Self::Id);
             }
         }
     };
