@@ -20,6 +20,9 @@ familiar from larger frameworks while staying close to Axum escape hatches.
 - **M2** — background job queue: Solid Queue-style SQLite table, `Job` +
   `Perform` traits, `#[derive(Job)]`, dedicated worker binary, and
   `ControllerContext::enqueue`.
+- **Post-M2** — email sender trait with dev backends, form/model validation
+  helpers, `Query` builder for repositories, TOML-based i18n, and hardened CSRF
+  (safe-method rejection, double-submit cookie, token rotation on login).
 
 ## Documentation
 
@@ -166,6 +169,90 @@ A controller is a `Clone + Send + Sync + 'static` type that implements the
 Plain Axum routes remain first-class via `Application::route`.
 
 See [`docs/controllers.md`](./docs/controllers.md).
+
+## Validation
+
+Validate forms and models with a `Validation` bag:
+
+```rust
+use peninsular::{Validation, Validate};
+
+let mut validation = Validation::new();
+validation.required("email", &email);
+validation.email("email", &email);
+validation.min_length("password", &password, 8);
+validation.matches("password", &password, &confirmation, "password_confirmation");
+
+validation.into_result()?; // returns Error::Validation on failure
+```
+
+See [`crates/peninsular/src/validation.rs`](./crates/peninsular/src/validation.rs) for the full list of helpers.
+
+## Email
+
+Send email through a framework trait. Dev backends write to stdout or disk so
+you never need SMTP in development or tests:
+
+```rust
+use peninsular::{Email, EmailSender, StdoutEmailSender};
+
+let email = Email::new("user@example.com", "app@example.com", "Welcome")
+    .with_body("Thanks for signing up!");
+
+StdoutEmailSender::new().send(email).await?;
+```
+
+Production backends implement the `EmailSender` trait.
+
+## Internationalization
+
+Load TOML locale catalogs from `config/locales/<locale>.toml`:
+
+```toml
+# config/locales/en.toml
+hello = "Hello"
+
+[users]
+index.title = "All users"
+```
+
+Use them in controllers:
+
+```rust
+let title = ctx.i18n().t("users.index.title");
+```
+
+Set the default locale in `Peninsular.toml`:
+
+```toml
+[i18n]
+default_locale = "pt-BR"
+```
+
+See [`docs/i18n.md`](./docs/i18n.md).
+
+## CSRF protection
+
+Render the session token in forms:
+
+```rust
+let token = peninsular::csrf::token(ctx.session());
+```
+
+Validate submissions with method-aware verification:
+
+```rust
+use axum::http::Method;
+use peninsular::csrf::Csrf;
+
+let csrf = Csrf::new();
+if !csrf.verify(ctx.session(), supplied_token, &Method::POST) {
+    return Err(Error::Forbidden);
+}
+```
+
+Peninsular also supports double-submit cookies and rotates the CSRF token on
+login. See [`docs/csrf.md`](./docs/csrf.md).
 
 ## Views
 
