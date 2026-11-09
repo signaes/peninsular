@@ -14,5 +14,6 @@ Locked design decisions and milestone plans live in
   RESTful routing, and plain Axum escape hatches.
 - [Views](./views.md) — rendering `insular` pages and components.
 - [Testing](./testing.md) — `TestApp`, fixtures, coverage, and the `peninsular test` CLI.
+- [Patterns](./patterns.md) — copy-paste recipes for CRUD, migrations, transactions, and tests.
 - [Configuration](./configuration.md) — `Peninsular.toml`, environment-specific
   overrides, and environment variables.
