@@ -1,7 +1,7 @@
 //! `peninsular new` command.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
@@ -28,7 +28,7 @@ pub fn run(name: &str) -> Result<()> {
     write_file(
         &project_root,
         "Cargo.toml",
-        &cargo_toml(name, &peninsular_path),
+        &cargo_toml(name, &peninsular_path, &project_root),
     )?;
     write_file(&project_root, "Peninsular.toml", &peninsular_toml(name))?;
     write_file(&project_root, ".gitignore", gitignore())?;
@@ -71,7 +71,16 @@ fn write_file(root: &Path, relative: &str, content: &str) -> Result<()> {
     Ok(())
 }
 
-fn cargo_toml(name: &str, peninsular_path: &Path) -> String {
+fn cargo_toml(name: &str, peninsular_path: &Path, project_root: &Path) -> String {
+    let peninsular_workspace = peninsular_path
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("peninsular path should be <workspace>/crates/peninsular");
+
+    let mrk = relative_path(project_root, &peninsular_workspace.join("../mrk"));
+    let mrk_components = relative_path(project_root, &peninsular_workspace.join("../mrk-components"));
+    let mrk_css = relative_path(project_root, &peninsular_workspace.join("../mrk-css"));
+
     format!(
         r#"[package]
 name = "{name}"
@@ -84,11 +93,46 @@ axum = {{ version = "0.8" }}
 sqlx = {{ version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "macros", "sqlite", "postgres", "migrate", "uuid", "chrono"] }}
 serde = {{ version = "1.0", features = ["derive"] }}
 serde_json = {{ version = "1.0" }}
+chrono = {{ version = "0.4", features = ["serde"] }}
 tokio = {{ version = "1.40", features = ["full"] }}
 tracing-subscriber = {{ version = "0.3" }}
+
+[patch.crates-io]
+mrk = {{ path = "{}" }}
+mrk-components = {{ path = "{}" }}
+mrk-css = {{ path = "{}" }}
 "#,
-        peninsular_path.display()
+        relative_path(project_root, peninsular_path).display(),
+        mrk.display(),
+        mrk_components.display(),
+        mrk_css.display(),
     )
+}
+
+fn relative_path(from: &Path, to: &Path) -> PathBuf {
+    let from = from.canonicalize().unwrap_or_else(|_| from.to_path_buf());
+    let to = to.canonicalize().unwrap_or_else(|_| to.to_path_buf());
+
+    let mut from_components = from.components().peekable();
+    let mut to_components = to.components().peekable();
+
+    while from_components.peek() == to_components.peek() {
+        if from_components.peek().is_none() {
+            break;
+        }
+        from_components.next();
+        to_components.next();
+    }
+
+    let mut result = PathBuf::new();
+    for _ in from_components {
+        result.push("..");
+    }
+    for component in to_components {
+        result.push(component.as_os_str());
+    }
+
+    result
 }
 
 fn peninsular_toml(name: &str) -> String {

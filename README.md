@@ -48,6 +48,7 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular serve` — run pending migrations and start the dev server.
 - `peninsular migrate` — apply pending migrations.
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
+- `peninsular docs [topic]` — read built-in documentation.
 - `peninsular generate controller <name>` — scaffold a controller module.
 - `peninsular generate model <name>` — scaffold a model module.
 - `peninsular generate migration <name>` — scaffold SQLite and Postgres migration
