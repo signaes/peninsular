@@ -9,6 +9,12 @@ bind = "127.0.0.1:3000"
 url = "sqlite:./db/development.db"
 auto_migrate = true
 
+[jobs]
+queues = ["default"]
+concurrency = 4
+poll_interval = 5
+retry_delays = [0, 30, 300, 1800]
+
 [views]
 root = "app/views"
 default_layout = "application"

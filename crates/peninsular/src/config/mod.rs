@@ -55,6 +55,9 @@ pub struct Config {
     /// Database URL.
     pub database_url: String,
 
+    /// Background job queue database URL.
+    pub jobs_database_url: String,
+
     /// Whether to run migrations automatically on boot in development.
     pub auto_migrate: bool,
 
@@ -146,6 +149,7 @@ mod tests {
         assert_eq!(config.env, Environment::Development);
         assert_eq!(config.bind, "127.0.0.1:3000");
         assert!(config.database_url.starts_with("sqlite:"));
+        assert!(config.jobs_database_url.contains("_jobs.db"));
         assert!(config.auto_migrate);
         assert_eq!(config.default_layout, "application");
         assert!(!config.secret_key.is_empty());
@@ -193,6 +197,45 @@ cookie_name = "blog_session"
         assert_eq!(config.secret_key, "super-secret");
         assert_eq!(config.cookie_name, "blog_session");
         assert_eq!(config.default_per_page, 10);
+    }
+
+    #[test]
+    #[serial]
+    fn load_derives_jobs_database_url_from_app_database_url() {
+        let root = tempfile::tempdir().unwrap();
+
+        write(
+            root.path(),
+            "Peninsular.toml",
+            r#"
+[database]
+url = "sqlite:./db/app.db"
+"#,
+        );
+
+        let config = Config::load_from(root.path()).unwrap();
+
+        assert_eq!(config.database_url, "sqlite:./db/app.db");
+        assert_eq!(config.jobs_database_url, "sqlite:./db/app_jobs.db");
+    }
+
+    #[test]
+    #[serial]
+    fn load_uses_explicit_jobs_database_url() {
+        let root = tempfile::tempdir().unwrap();
+
+        write(
+            root.path(),
+            "Peninsular.toml",
+            r#"
+[jobs]
+database_url = "sqlite:./db/custom_jobs.db"
+"#,
+        );
+
+        let config = Config::load_from(root.path()).unwrap();
+
+        assert_eq!(config.jobs_database_url, "sqlite:./db/custom_jobs.db");
     }
 
     #[test]

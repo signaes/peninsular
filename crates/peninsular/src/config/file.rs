@@ -45,6 +45,7 @@ pub(crate) struct SessionsConfig {
 
 #[derive(Debug, Default, serde::Deserialize)]
 pub(crate) struct JobsConfig {
+    pub(crate) database_url: Option<String>,
     pub(crate) queues: Option<Vec<String>>,
     pub(crate) concurrency: Option<u32>,
     pub(crate) poll_interval: Option<u64>,

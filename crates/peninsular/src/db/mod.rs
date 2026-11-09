@@ -81,8 +81,15 @@ impl Database {
 
         match dialect {
             Dialect::Sqlite => {
+                let path = Path::new(url.trim_start_matches("sqlite:"));
+
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|err| DbError::Sqlx(sqlx::Error::Io(err)))?;
+                }
+
                 let options = sqlx::sqlite::SqliteConnectOptions::new()
-                    .filename(url.trim_start_matches("sqlite:"))
+                    .filename(path)
                     .pragma("journal_mode", "WAL")
                     .pragma("synchronous", "NORMAL")
                     .pragma("cache_size", "-64000")

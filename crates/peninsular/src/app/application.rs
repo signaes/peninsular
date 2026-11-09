@@ -35,6 +35,7 @@ impl Application {
     /// the `embed_views!` macro, which embeds view sources in release builds.
     pub async fn new_with_view(config: Config, view: View) -> Result<Self, Error> {
         let db = Database::connect(&config.database_url).await?;
+        let jobs_db = Database::connect(&config.jobs_database_url).await?;
 
         if config.auto_migrate {
             db.run_migrations(&config.project_root).await?;
@@ -43,6 +44,7 @@ impl Application {
         let state = super::AppState {
             config: std::sync::Arc::new(config),
             db,
+            jobs_db,
             view,
         };
 

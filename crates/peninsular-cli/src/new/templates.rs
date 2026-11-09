@@ -14,6 +14,13 @@ bind = "127.0.0.1:3000"
 url = "sqlite:./db/development.db"
 auto_migrate = true
 
+[jobs]
+# database_url = "sqlite:./db/development_jobs.db"
+queues = ["default"]
+concurrency = 4
+poll_interval = 5
+retry_delays = [0, 30, 300, 1800]
+
 [views]
 root = "app/views"
 default_layout = "application"
@@ -118,9 +125,9 @@ async fn main() {{
     tracing_subscriber::fmt::init();
 
     let config = Config::load().expect("failed to load configuration");
-    let db = Database::connect(&config.database_url)
+    let db = Database::connect(&config.jobs_database_url)
         .await
-        .expect("failed to connect to database");
+        .expect("failed to connect to jobs database");
 
     WorkerPool::new(db, jobs::registry(), config.jobs)
         .run()

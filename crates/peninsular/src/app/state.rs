@@ -11,8 +11,11 @@ pub struct AppState {
     /// Application configuration.
     pub config: Arc<crate::config::Config>,
 
-    /// Database handle.
+    /// Application database handle.
     pub db: Database,
+
+    /// Background job queue database handle.
+    pub jobs_db: Database,
 
     /// View engine.
     pub view: View,

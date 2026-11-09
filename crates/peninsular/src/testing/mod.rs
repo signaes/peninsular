@@ -47,6 +47,8 @@ impl TestApp {
         let database_id = uuid::Uuid::new_v4();
         config.database_url =
             format!("sqlite:file:peninsular_test_{database_id}?mode=memory&cache=shared");
+        config.jobs_database_url =
+            format!("sqlite:file:peninsular_test_jobs_{database_id}?mode=memory&cache=shared");
 
         let application = Application::new(config).await?;
         let db = application.state().db;

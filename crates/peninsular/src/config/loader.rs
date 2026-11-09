@@ -91,13 +91,19 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
         queue_config.retry_delays = retry_delays.into_iter().map(Duration::from_secs).collect();
     }
 
+    let database_url = database
+        .url
+        .unwrap_or_else(|| "sqlite:./db/development.db".to_string());
+    let jobs_database_url = jobs
+        .database_url
+        .unwrap_or_else(|| derive_jobs_database_url(&database_url));
+
     Config {
         name: app.name.unwrap_or_else(|| "peninsular_app".to_string()),
         env,
         bind: server.bind.unwrap_or_else(|| "127.0.0.1:3000".to_string()),
-        database_url: database
-            .url
-            .unwrap_or_else(|| "sqlite:./db/development.db".to_string()),
+        database_url,
+        jobs_database_url,
         auto_migrate: database.auto_migrate.unwrap_or(true),
         project_root: root.to_path_buf(),
         views_root,
@@ -115,6 +121,20 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
     }
 }
 
+/// Derive a default job-queue database URL from the main application URL.
+///
+/// For SQLite URLs ending in `.db`, appends `_jobs` before the extension so
+/// `sqlite:./db/development.db` becomes `sqlite:./db/development_jobs.db`.
+/// For all other URLs the input is returned unchanged; apps using non-SQLite
+/// drivers should set `[jobs].database_url` explicitly.
+fn derive_jobs_database_url(database_url: &str) -> String {
+    if let Some(prefix) = database_url.strip_suffix(".db") {
+        format!("{prefix}_jobs.db")
+    } else {
+        database_url.to_string()
+    }
+}
+
 fn resolve_path(root: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
@@ -126,6 +146,10 @@ fn resolve_path(root: &Path, path: &Path) -> PathBuf {
 pub(crate) fn apply_env_overrides(config: &mut Config) {
     if let Ok(url) = std::env::var("PENINSULAR_DATABASE_URL") {
         config.database_url = url;
+    }
+
+    if let Ok(url) = std::env::var("PENINSULAR_JOBS_DATABASE_URL") {
+        config.jobs_database_url = url;
     }
 
     if let Ok(bind) = std::env::var("PENINSULAR_BIND") {

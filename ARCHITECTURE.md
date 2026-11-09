@@ -1,6 +1,6 @@
 # Peninsular Architecture
 
-Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09.
+Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue.
 
 Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite/Postgres, and the `insular` HTML component library.
 
@@ -301,6 +301,22 @@ Rails encodes decades of edge cases that Peninsular has not reached yet:
 - Internationalization (i18n) and locale-aware formatting.
 - Admin interface scaffolding.
 - WebSockets / server-sent events.
+
+## Background job architecture
+
+Status: design locked on 2026-11-09; implementation complete.
+
+- Jobs are Rust structs implementing `Job` (metadata/serialization) and
+  `Perform` (execution logic).
+- The job queue lives in a dedicated SQLite database, separate from the
+  application database. `Config.jobs_database_url` defaults to the app URL with
+  `_jobs` inserted before the `.db` extension.
+- `Application` maintains two database pools: `db` for app data and `jobs_db`
+  for the queue. `ControllerContext::enqueue` writes to `jobs_db`.
+- The dedicated `src/bin/jobs.rs` worker binary connects to
+  `config.jobs_database_url` and polls `peninsular_jobs`.
+- Schema creation is lazy: the worker and enqueue path ensure the
+  `peninsular_jobs` table exists on first use.
 
 ## View pipeline architecture
 

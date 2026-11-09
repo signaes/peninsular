@@ -21,6 +21,7 @@ pub struct ControllerContext {
     view: View,
     session: Session,
     db: Database,
+    jobs_db: Database,
 }
 
 impl ControllerContext {
@@ -31,6 +32,7 @@ impl ControllerContext {
             view: state.view,
             session,
             db: state.db,
+            jobs_db: state.jobs_db,
         }
     }
 
@@ -55,21 +57,23 @@ impl ControllerContext {
         SqlxRepository::new(&self.db)
     }
 
-    /// Enqueue a background job on its default queue.
+    /// Enqueue a background job on its default queue using the dedicated jobs
+    /// database.
     pub async fn enqueue<J: Job>(&self, job: J) -> Result<i64, crate::Error> {
-        crate::jobs::enqueue(&self.db, job)
+        crate::jobs::enqueue(&self.jobs_db, job)
             .await
             .map_err(|err| crate::Error::Job(err.to_string()))
     }
 
-    /// Enqueue a background job onto a specific queue.
+    /// Enqueue a background job onto a specific queue using the dedicated jobs
+    /// database.
     pub async fn enqueue_on<J: Job>(&self, queue_name: &str, job: J) -> Result<i64, crate::Error> {
-        crate::jobs::enqueue_on(&self.db, queue_name, job)
+        crate::jobs::enqueue_on(&self.jobs_db, queue_name, job)
             .await
             .map_err(|err| crate::Error::Job(err.to_string()))
     }
 
-    /// Return a clone of the underlying database handle.
+    /// Return a clone of the underlying application database handle.
     #[cfg(test)]
     pub(crate) fn db(&self) -> Database {
         self.db.clone()

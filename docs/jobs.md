@@ -98,17 +98,25 @@ Add a `[jobs]` section to `Peninsular.toml`:
 
 ```toml
 [jobs]
+# Optional: defaults to the app database URL with `_jobs` appended before
+# the `.db` extension, e.g. `sqlite:./db/development_jobs.db`.
+database_url = "sqlite:./db/development_jobs.db"
 queues = ["default", "mailers"]
 concurrency = 4
 poll_interval = 5
 retry_delays = [0, 30, 300, 1800]
 ```
 
+- `database_url` — separate database for the job queue. Keeping jobs in their
+  own SQLite file isolates the worker from the application database.
 - `queues` — queues the worker monitors.
 - `concurrency` — maximum jobs running at once.
 - `poll_interval` — seconds between polls when no work is available.
 - `retry_delays` — backoff in seconds between attempts. Falls back to the last
   value when attempts exceed the list length.
+
+The worker binary connects to `config.jobs_database_url`; controllers enqueue
+jobs through the same dedicated database.
 
 ## Testing
 
