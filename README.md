@@ -256,6 +256,10 @@ peninsular generate job SendEmail
 This creates `src/jobs/send_email.rs`, registers the job in `src/jobs.rs`, and
 adds a test file under `tests/jobs/send_email_test.rs`.
 
+By default the job queue uses its own SQLite database (`development_jobs.db`)
+so the worker is isolated from the application database. Override it with
+`[jobs].database_url` in `Peninsular.toml`.
+
 See [`docs/jobs.md`](./docs/jobs.md) for configuration, retries, testing, and
 registry details.
 
