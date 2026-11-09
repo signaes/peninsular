@@ -12,12 +12,14 @@ struct GeneratedFields {
     title: &'static str,
     body: &'static str,
     created_at: &'static str,
+    updated_at: &'static str,
 }
 
 const DEFAULT_FIELDS: GeneratedFields = GeneratedFields {
     title: "title",
     body: "body",
     created_at: "created_at",
+    updated_at: "updated_at",
 };
 
 /// Generate migration files for SQLite and Postgres.
@@ -48,12 +50,14 @@ pub fn create_table_migration(root: &Path, module_name: &str, table_name: &str) 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     {title} TEXT NOT NULL,
     {body} TEXT NOT NULL,
-    {created_at} TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    {created_at} TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    {updated_at} TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 "#,
         title = fields.title,
         body = fields.body,
         created_at = fields.created_at,
+        updated_at = fields.updated_at,
     );
 
     let postgres_sql = format!(
@@ -61,12 +65,14 @@ pub fn create_table_migration(root: &Path, module_name: &str, table_name: &str) 
     id SERIAL PRIMARY KEY,
     {title} TEXT NOT NULL,
     {body} TEXT NOT NULL,
-    {created_at} TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    {created_at} TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    {updated_at} TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 "#,
         title = fields.title,
         body = fields.body,
         created_at = fields.created_at,
+        updated_at = fields.updated_at,
     );
 
     let sqlite_path = root.join("migrations/sqlite").join(&file_name);

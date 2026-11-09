@@ -40,6 +40,9 @@ pub struct {struct_name} {{
 
     /// Creation timestamp.
     pub created_at: DateTime<Utc>,
+
+    /// Last update timestamp.
+    pub updated_at: DateTime<Utc>,
 }}
 "#
         ),
@@ -74,8 +77,8 @@ use {crate_name}::models::{module_name}::{struct_name};
 fn model_metadata_is_correct() {{
     assert_eq!({struct_name}::TABLE_NAME, "{table_name}");
     assert_eq!({struct_name}::PRIMARY_KEY, "id");
-    assert_eq!({struct_name}::COLUMNS, &["id", "title", "body", "created_at"]);
-    assert_eq!({struct_name}::NON_PK_COLUMNS, &["title", "body", "created_at"]);
+    assert_eq!({struct_name}::COLUMNS, &["id", "title", "body", "created_at", "updated_at"]);
+    assert_eq!({struct_name}::NON_PK_COLUMNS, &["title", "body", "created_at", "updated_at"]);
 }}
 "#,
             crate_name = crate_name(root)?
