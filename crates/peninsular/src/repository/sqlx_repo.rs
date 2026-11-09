@@ -4,12 +4,10 @@ use std::marker::PhantomData;
 
 use crate::db::{Database, DbError};
 use crate::repository::sql::{
-    count_sql, delete_sql, insert_sql, select_all_paginated_sql, select_all_sql, select_sql,
+    build_select_sql, count_sql, count_sql_with_query, delete_sql, insert_sql, select_sql,
     update_sql,
 };
-use crate::repository::{
-    BoxFuture, Paginated, Pagination, Repository, SqlxModel, SqlxTxRepository,
-};
+use crate::repository::{BoxFuture, Paginated, Query, Repository, SqlxModel, SqlxTxRepository};
 
 /// Default SQLx repository for SQLite.
 ///
@@ -83,30 +81,19 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
         Ok(row)
     }
 
-    async fn find_all(
-        &mut self,
-        pagination: Option<Pagination>,
-    ) -> Result<Paginated<Vec<T>>, DbError> {
+    async fn find_all(&mut self, query: Query) -> Result<Paginated<Vec<T>>, DbError> {
         let Database::Sqlite(pool) = self.db else {
             return Err(DbError::UnsupportedOperation);
         };
 
-        let total = self.count().await?;
+        let total = self.count_with_query(&query).await?;
+        let (sql, args) = build_select_sql::<T>(&query);
 
-        let items = if let Some(pagination) = pagination {
-            let offset = (pagination.page.saturating_sub(1)) * pagination.per_page;
-            let sql = select_all_paginated_sql::<T>();
-            sqlx::query_as::<_, T>(&sql)
-                .bind(pagination.per_page)
-                .bind(offset)
-                .fetch_all(pool)
-                .await?
-        } else {
-            let sql = select_all_sql::<T>();
-            sqlx::query_as::<_, T>(&sql).fetch_all(pool).await?
-        };
+        let items = sqlx::query_as_with::<_, T, _>(&sql, args)
+            .fetch_all(pool)
+            .await?;
 
-        let (page, per_page) = match pagination {
+        let (page, per_page) = match query.pagination {
             Some(p) => (p.page, p.per_page),
             None => (1, items.len().max(1) as u32),
         };
@@ -164,6 +151,19 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
 
         let sql = count_sql::<T>();
         let (count,) = sqlx::query_as::<_, (i64,)>(&sql).fetch_one(pool).await?;
+
+        Ok(count)
+    }
+
+    async fn count_with_query(&mut self, query: &Query) -> Result<i64, DbError> {
+        let Database::Sqlite(pool) = self.db else {
+            return Err(DbError::UnsupportedOperation);
+        };
+
+        let (sql, args) = count_sql_with_query::<T>(query);
+        let (count,) = sqlx::query_as_with::<_, (i64,), _>(&sql, args)
+            .fetch_one(pool)
+            .await?;
 
         Ok(count)
     }

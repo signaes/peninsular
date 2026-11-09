@@ -61,6 +61,7 @@ These environment variables override config file values:
 | `PENINSULAR_SECRET_KEY` | `sessions.secret_key` |
 | `PENINSULAR_COOKIE_NAME` | `sessions.cookie_name` |
 | `PENINSULAR_DEFAULT_PER_PAGE` | `application.default_per_page` |
+| `PENINSULAR_DEFAULT_LOCALE` | `i18n.default_locale` |
 
 ## `default_per_page`
 
@@ -72,3 +73,14 @@ default_per_page = 25
 ```
 
 Defaults to `25`. Values of `0` are rejected and fall back to `25`.
+
+## `default_locale`
+
+The default locale for translations loaded from `config/locales/`:
+
+```toml
+[i18n]
+default_locale = "pt-BR"
+```
+
+Defaults to `en`.

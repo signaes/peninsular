@@ -57,6 +57,7 @@ pub(crate) fn merge_configs(base: ConfigFile, override_: ConfigFile) -> ConfigFi
         views: merge_optional(base.views, override_.views),
         sessions: merge_optional(base.sessions, override_.sessions),
         jobs: merge_optional(base.jobs, override_.jobs),
+        i18n: merge_optional(base.i18n, override_.i18n),
     }
 }
 
@@ -71,6 +72,7 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
     let views = file.views.unwrap_or_default();
     let sessions = file.sessions.unwrap_or_default();
     let jobs = file.jobs.unwrap_or_default();
+    let i18n = file.i18n.unwrap_or_default();
 
     let views_root = views
         .root
@@ -117,6 +119,10 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
             .cookie_name
             .unwrap_or_else(|| "peninsular_session".to_string()),
         default_per_page: app.default_per_page.unwrap_or(25).max(1),
+        default_locale: i18n
+            .default_locale
+            .or(app.default_locale)
+            .unwrap_or_else(|| "en".to_string()),
         jobs: queue_config,
     }
 }

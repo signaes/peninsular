@@ -5,10 +5,12 @@ use std::pin::Pin;
 
 use crate::model::Model;
 
+mod query;
 mod sql;
 mod sqlx_repo;
 mod tx;
 
+pub use query::{Direction, Filter, FilterValue, Order, Pagination, Query};
 pub use sqlx_repo::SqlxRepository;
 pub use tx::{SqlxTransaction, SqlxTxRepository};
 
@@ -23,13 +25,11 @@ pub trait Repository<T: Model>: Send + Sync {
     /// Find a record by its primary key.
     async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError>;
 
-    /// Return a paginated list of records.
+    /// Return a paginated list of records matching the given [`Query`].
     ///
-    /// Passing `None` returns every record without a `LIMIT` clause.
-    async fn find_all(
-        &mut self,
-        pagination: Option<Pagination>,
-    ) -> Result<Paginated<Vec<T>>, DbError>;
+    /// Use [`Query::all`] to return every record without a `LIMIT` clause, or
+    /// [`Query::paginated`] to request a single page.
+    async fn find_all(&mut self, query: Query) -> Result<Paginated<Vec<T>>, DbError>;
 
     /// Insert a new record, updating the model's generated primary key.
     async fn insert(&mut self, model: &mut T) -> Result<(), DbError>;
@@ -42,19 +42,9 @@ pub trait Repository<T: Model>: Send + Sync {
 
     /// Return the total number of records in the table.
     async fn count(&mut self) -> Result<i64, DbError>;
-}
 
-/// Pagination parameters for [`Repository::find_all`].
-///
-/// Both `page` and `per_page` are required; callers that want the configured
-/// default page size should read it from [`crate::config::Config::default_per_page`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pagination {
-    /// Page number, starting at 1.
-    pub page: u32,
-
-    /// Number of records per page.
-    pub per_page: u32,
+    /// Return the total number of records matching the given [`Query`].
+    async fn count_with_query(&mut self, query: &Query) -> Result<i64, DbError>;
 }
 
 /// A paginated collection of items.
@@ -152,7 +142,7 @@ mod tests {
         let found = repo.find_by_id(1).await.unwrap();
         assert_eq!(found, Some(user));
 
-        let all = repo.find_all(None).await.unwrap();
+        let all = repo.find_all(Query::all()).await.unwrap();
         assert_eq!(all.items.len(), 1);
         assert_eq!(all.total, 1);
     }
@@ -245,29 +235,67 @@ mod tests {
             repo.insert(&mut user).await.unwrap();
         }
 
-        let page = repo
-            .find_all(Some(Pagination {
-                page: 1,
-                per_page: 2,
-            }))
-            .await
-            .unwrap();
+        let page = repo.find_all(Query::paginated(1, 2)).await.unwrap();
 
         assert_eq!(page.items.len(), 2);
         assert_eq!(page.total, 3);
         assert_eq!(page.page, 1);
         assert_eq!(page.per_page, 2);
 
+        let page = repo.find_all(Query::paginated(2, 2)).await.unwrap();
+
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.page, 2);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn repository_filters_and_orders_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::connect(&temp_db_path(&dir)).await.unwrap();
+
+        sqlx::query(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)",
+        )
+        .execute(sqlite_pool(&db).await)
+        .await
+        .unwrap();
+
+        let mut repo = SqlxRepository::<User>::new(&db);
+        for (name, email) in [
+            ("Ada", "ada@example.com"),
+            ("Grace", "grace@test.com"),
+            ("Alan", "alan@example.com"),
+        ] {
+            let mut user = User {
+                id: 0,
+                name: name.to_string(),
+                email: email.to_string(),
+            };
+            repo.insert(&mut user).await.unwrap();
+        }
+
         let page = repo
-            .find_all(Some(Pagination {
-                page: 2,
-                per_page: 2,
-            }))
+            .find_all(
+                Query::all()
+                    .filter(Filter::like("email", "%@example.com%"))
+                    .order_by("name", Direction::Asc),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.total, 2);
+        assert_eq!(page.items[0].name, "Ada");
+        assert_eq!(page.items[1].name, "Alan");
+
+        let page = repo
+            .find_all(Query::all().filter(Filter::eq("name", "Grace")))
             .await
             .unwrap();
 
         assert_eq!(page.items.len(), 1);
-        assert_eq!(page.page, 2);
+        assert_eq!(page.items[0].email, "grace@test.com");
     }
 
     #[tokio::test]

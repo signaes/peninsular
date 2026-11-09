@@ -35,10 +35,12 @@ pub trait Authenticate: Sized + Send + Sync + 'static {
 /// Sign a user id into the session.
 ///
 /// Stores both the user id and the user's current auth version so that
-/// `sign_out_all` can invalidate this session later.
+/// `sign_out_all` can invalidate this session later. The CSRF token is also
+/// rotated to prevent fixation attacks on the login flow.
 pub fn sign_in(session: &Session, user_id: impl ToString, auth_version: i64) {
     session.set("user_id", user_id.to_string());
     session.set("auth_version", auth_version.to_string());
+    crate::csrf::Csrf::new().rotate(session);
 }
 
 /// Sign the current user out of the session.

@@ -7,7 +7,7 @@ A controller exposes RESTful actions for a resource. It is a `Clone + Send + Syn
 
 ```rust
 use axum::response::{Html, IntoResponse, Response};
-use peninsular::{Controller, ControllerContext, Error, Repository};
+use peninsular::{Controller, ControllerContext, Error, Query, Repository};
 use crate::models::post::Post;
 
 #[derive(Clone)]
@@ -20,7 +20,7 @@ impl Controller for PostsController {
 
     async fn index(ctx: ControllerContext) -> Result<Response, Error> {
         let mut repo = ctx.repository::<Post>();
-        let posts = repo.find_all(None).await?;
+        let posts = repo.find_all(Query::all()).await?;
 
         let html = ctx.view().render_page(
             "posts/index",

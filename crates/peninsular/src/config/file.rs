@@ -11,6 +11,7 @@ pub(crate) struct ConfigFile {
     pub(crate) views: Option<ViewsConfig>,
     pub(crate) sessions: Option<SessionsConfig>,
     pub(crate) jobs: Option<JobsConfig>,
+    pub(crate) i18n: Option<I18nConfig>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -18,6 +19,7 @@ pub(crate) struct ApplicationConfig {
     pub(crate) name: Option<String>,
     pub(crate) env: Option<String>,
     pub(crate) default_per_page: Option<u32>,
+    pub(crate) default_locale: Option<String>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -50,4 +52,9 @@ pub(crate) struct JobsConfig {
     pub(crate) concurrency: Option<u32>,
     pub(crate) poll_interval: Option<u64>,
     pub(crate) retry_delays: Option<Vec<u64>>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub(crate) struct I18nConfig {
+    pub(crate) default_locale: Option<String>,
 }

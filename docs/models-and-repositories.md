@@ -48,7 +48,7 @@ SQLite-specific bindings. You rarely interact with `SqlxModel` directly.
 Controllers get a repository from `ControllerContext`:
 
 ```rust
-use peninsular::{Controller, ControllerContext, Error, Repository};
+use peninsular::{Controller, ControllerContext, Error, Query, Repository};
 use axum::response::{Html, IntoResponse, Response};
 use crate::models::post::Post;
 
@@ -60,7 +60,7 @@ impl Controller for PostsController {
 
     async fn index(ctx: ControllerContext) -> Result<Response, Error> {
         let mut repo = ctx.repository::<Post>();
-        let posts = repo.find_all(None).await?;
+        let posts = repo.find_all(Query::all()).await?;
 
         let html = ctx.view().render_page(
             "posts/index",
@@ -77,7 +77,7 @@ impl Controller for PostsController {
 ```rust
 pub trait Repository<T: Model>: Send + Sync {
     async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError>;
-    async fn find_all(&mut self, pagination: Option<Pagination>)
+    async fn find_all(&mut self, query: Query)
         -> Result<Paginated<Vec<T>>, DbError>;
     async fn insert(&mut self, model: &mut T) -> Result<(), DbError>;
     async fn update(&mut self, model: &T) -> Result<(), DbError>;
@@ -122,25 +122,38 @@ async fn destroy(mut ctx: ControllerContext, id: i64) -> Result<Response, Error>
 }
 ```
 
-## Pagination and count
+## Queries, pagination, and count
 
-`find_all` accepts an optional `Pagination`. Passing `None` returns every record
-without a `LIMIT` clause.
+`find_all` accepts a [`Query`]. Use [`Query::all`] to return every record
+without a `LIMIT` clause, or [`Query::paginated`] for a single page.
 
 ```rust
-use peninsular::{Pagination, Repository};
+use peninsular::{Query, Repository};
 
 let mut repo = ctx.repository::<Post>();
-let page = repo.find_all(Some(Pagination { page: 1, per_page: 25 })).await?;
+let page = repo.find_all(Query::paginated(1, 25)).await?;
 
 println!("{} posts total, showing {} on page {}", page.total, page.items.len(), page.page);
+```
+
+Filters and ordering chain onto the builder:
+
+```rust
+let page = repo
+    .find_all(
+        Query::paginated(1, 25)
+            .filter(Filter::eq("status", "published"))
+            .filter(Filter::like("title", "%rust%"))
+            .order_by("created_at", Direction::Desc),
+    )
+    .await?;
 ```
 
 Use `ctx.config().default_per_page` when you want the configured default:
 
 ```rust
 let per_page = ctx.config().default_per_page;
-let page = repo.find_all(Some(Pagination { page: 1, per_page })).await?;
+let page = repo.find_all(Query::paginated(1, per_page)).await?;
 ```
 
 `count` returns the total number of records:

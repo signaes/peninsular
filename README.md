@@ -137,7 +137,7 @@ pub struct Post {
 Controllers interact with persistence through a `Repository<Post>`:
 
 ```rust
-use peninsular::{Controller, ControllerContext, Error, Repository};
+use peninsular::{Controller, ControllerContext, Error, Query, Repository};
 
 #[derive(Clone)]
 pub struct PostsController;
@@ -147,14 +147,14 @@ impl Controller for PostsController {
 
     async fn index(ctx: ControllerContext) -> Result<axum::response::Response, Error> {
         let mut repo = ctx.repository::<Post>();
-        let posts = repo.find_all(None).await?;
+        let posts = repo.find_all(Query::all()).await?;
         // render with ctx.view() ...
     }
 }
 ```
 
 See [`docs/models-and-repositories.md`](./docs/models-and-repositories.md) for
-insert, update, delete, pagination, count, and transactions.
+insert, update, delete, queries, pagination, count, and transactions.
 
 ## Controllers
 

@@ -94,6 +94,7 @@ pub async fn sign_in_tracked<Store: SessionStore>(
     session.set("session_id", session_id);
     session.set("user_id", user_id.to_string());
     session.set("auth_version", auth_version.to_string());
+    crate::csrf::Csrf::new().rotate(session);
     Ok(())
 }
 

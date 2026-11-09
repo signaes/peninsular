@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::db::Database;
+use crate::i18n::I18n;
 use crate::view::View;
 
 /// Shared application state passed to every handler.
@@ -19,4 +20,7 @@ pub struct AppState {
 
     /// View engine.
     pub view: View,
+
+    /// Loaded locale catalogs.
+    pub i18n: Arc<I18n>,
 }

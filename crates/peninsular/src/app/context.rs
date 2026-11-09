@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::db::{Database, DbError};
+use crate::i18n::I18n;
 use crate::jobs::Job;
 use crate::repository::{SqlxModel, SqlxRepository, SqlxTransaction};
 use crate::session::Session;
@@ -22,6 +23,7 @@ pub struct ControllerContext {
     session: Session,
     db: Database,
     jobs_db: Database,
+    i18n: Arc<I18n>,
 }
 
 impl ControllerContext {
@@ -33,6 +35,7 @@ impl ControllerContext {
             session,
             db: state.db,
             jobs_db: state.jobs_db,
+            i18n: state.i18n,
         }
     }
 
@@ -49,6 +52,11 @@ impl ControllerContext {
     /// Return a reference to the current session.
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    /// Return a reference to the loaded locale catalogs.
+    pub fn i18n(&self) -> &I18n {
+        &self.i18n
     }
 
     /// Return a repository for the given model type backed by the shared

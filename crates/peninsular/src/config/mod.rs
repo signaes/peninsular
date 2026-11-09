@@ -79,6 +79,9 @@ pub struct Config {
     /// Default number of records per page when paginating results.
     pub default_per_page: u32,
 
+    /// Default locale for translations.
+    pub default_locale: String,
+
     /// Background job worker-pool configuration.
     pub jobs: crate::jobs::QueueConfig,
 }
@@ -154,6 +157,7 @@ mod tests {
         assert_eq!(config.default_layout, "application");
         assert!(!config.secret_key.is_empty());
         assert_eq!(config.default_per_page, 25);
+        assert_eq!(config.default_locale, "en");
     }
 
     #[test]
@@ -197,6 +201,7 @@ cookie_name = "blog_session"
         assert_eq!(config.secret_key, "super-secret");
         assert_eq!(config.cookie_name, "blog_session");
         assert_eq!(config.default_per_page, 10);
+        assert_eq!(config.default_locale, "en");
     }
 
     #[test]
@@ -303,6 +308,24 @@ url = "sqlite:./dev.db"
                 assert_eq!(config.default_per_page, 50);
             },
         );
+    }
+
+    #[test]
+    #[serial]
+    fn load_reads_i18n_default_locale() {
+        let root = tempfile::tempdir().unwrap();
+
+        write(
+            root.path(),
+            "Peninsular.toml",
+            r#"
+[i18n]
+default_locale = "pt-BR"
+"#,
+        );
+
+        let config = Config::load_from(root.path()).unwrap();
+        assert_eq!(config.default_locale, "pt-BR");
     }
 
     #[test]

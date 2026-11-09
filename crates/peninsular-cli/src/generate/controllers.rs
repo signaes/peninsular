@@ -36,7 +36,7 @@ fn controller_source(module_name: &str, model_module: &str, struct_name: &str) -
         r#"//! {struct_name} controller.
 
 use axum::response::{{IntoResponse, Redirect, Response}};
-use peninsular::{{Controller, ControllerContext, Error, Repository}};
+use peninsular::{{Controller, ControllerContext, Error, Query, Repository}};
 
 use crate::models::{model_module}::{struct_name};
 
@@ -51,7 +51,7 @@ impl Controller for {struct_name}Controller {{
 
     async fn index(ctx: ControllerContext) -> Result<Response, Error> {{
         let mut repo = ctx.repository::<{struct_name}>();
-        let records = repo.find_all(None).await?;
+        let records = repo.find_all(Query::all()).await?;
 
         let page = ctx.view().render_page(
             "{module_name}/index",

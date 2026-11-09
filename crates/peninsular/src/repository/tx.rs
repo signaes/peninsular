@@ -4,10 +4,10 @@ use std::marker::PhantomData;
 
 use crate::db::DbError;
 use crate::repository::sql::{
-    count_sql, delete_sql, insert_sql, select_all_paginated_sql, select_all_sql, select_sql,
+    build_select_sql, count_sql, count_sql_with_query, delete_sql, insert_sql, select_sql,
     update_sql,
 };
-use crate::repository::{Paginated, Pagination, SqlxModel};
+use crate::repository::{Paginated, Query, SqlxModel};
 
 /// A transaction context that can spawn repositories for any model type.
 ///
@@ -42,9 +42,9 @@ impl<'tx> SqlxTransaction<'tx> {
     /// Return a paginated list of records inside this transaction.
     pub async fn find_all<T: SqlxModel>(
         &mut self,
-        pagination: Option<Pagination>,
+        query: Query,
     ) -> Result<Paginated<Vec<T>>, DbError> {
-        self.repository::<T>().find_all(pagination).await
+        self.repository::<T>().find_all(query).await
     }
 
     /// Insert a new record inside this transaction.
@@ -65,6 +65,12 @@ impl<'tx> SqlxTransaction<'tx> {
     /// Return the total number of records inside this transaction.
     pub async fn count<T: SqlxModel>(&mut self) -> Result<i64, DbError> {
         self.repository::<T>().count().await
+    }
+
+    /// Return the total number of records matching the given query inside this
+    /// transaction.
+    pub async fn count_with_query<T: SqlxModel>(&mut self, query: &Query) -> Result<i64, DbError> {
+        self.repository::<T>().count_with_query(query).await
     }
 }
 
@@ -101,28 +107,15 @@ impl<T: SqlxModel> SqlxTxRepository<'_, T> {
     }
 
     /// Return a paginated list of records.
-    pub async fn find_all(
-        &mut self,
-        pagination: Option<Pagination>,
-    ) -> Result<Paginated<Vec<T>>, DbError> {
-        let total = self.count().await?;
+    pub async fn find_all(&mut self, query: Query) -> Result<Paginated<Vec<T>>, DbError> {
+        let total = self.count_with_query(&query).await?;
+        let (sql, args) = build_select_sql::<T>(&query);
 
-        let items = if let Some(pagination) = pagination {
-            let offset = (pagination.page.saturating_sub(1)) * pagination.per_page;
-            let sql = select_all_paginated_sql::<T>();
-            sqlx::query_as::<_, T>(&sql)
-                .bind(pagination.per_page)
-                .bind(offset)
-                .fetch_all(&mut **self.tx)
-                .await?
-        } else {
-            let sql = select_all_sql::<T>();
-            sqlx::query_as::<_, T>(&sql)
-                .fetch_all(&mut **self.tx)
-                .await?
-        };
+        let items = sqlx::query_as_with::<_, T, _>(&sql, args)
+            .fetch_all(&mut **self.tx)
+            .await?;
 
-        let (page, per_page) = match pagination {
+        let (page, per_page) = match query.pagination {
             Some(p) => (p.page, p.per_page),
             None => (1, items.len().max(1) as u32),
         };
@@ -171,6 +164,16 @@ impl<T: SqlxModel> SqlxTxRepository<'_, T> {
     pub async fn count(&mut self) -> Result<i64, DbError> {
         let sql = count_sql::<T>();
         let (count,) = sqlx::query_as::<_, (i64,)>(&sql)
+            .fetch_one(&mut **self.tx)
+            .await?;
+
+        Ok(count)
+    }
+
+    /// Return the total number of records matching the given query.
+    pub async fn count_with_query(&mut self, query: &Query) -> Result<i64, DbError> {
+        let (sql, args) = count_sql_with_query::<T>(query);
+        let (count,) = sqlx::query_as_with::<_, (i64,), _>(&sql, args)
             .fetch_one(&mut **self.tx)
             .await?;
 

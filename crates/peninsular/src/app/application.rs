@@ -11,6 +11,7 @@ use crate::Error;
 use crate::config::Config;
 use crate::controller::Controller;
 use crate::db::Database;
+use crate::i18n::I18n;
 use crate::view::View;
 
 /// The main Peninsular application builder.
@@ -41,11 +42,18 @@ impl Application {
             db.run_migrations(&config.project_root).await?;
         }
 
+        let i18n = I18n::load_with_locale(&config.project_root, &config.default_locale)
+            .unwrap_or_else(|err| {
+                tracing::warn!("failed to load locale catalogs: {err}");
+                I18n::empty(&config.default_locale)
+            });
+
         let state = super::AppState {
             config: std::sync::Arc::new(config),
             db,
             jobs_db,
             view,
+            i18n: std::sync::Arc::new(i18n),
         };
 
         tracing::info!(

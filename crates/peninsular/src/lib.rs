@@ -17,12 +17,15 @@ pub mod config;
 pub mod controller;
 pub mod csrf;
 pub mod db;
+pub mod email;
 pub mod error;
+pub mod i18n;
 pub mod jobs;
 pub mod model;
 pub mod repository;
 pub mod session;
 pub mod testing;
+pub mod validation;
 pub mod view;
 
 pub use app::{AppState, Application, ControllerContext};
@@ -34,14 +37,21 @@ pub use auth::{
 };
 pub use config::{Config, ConfigError, Environment};
 pub use controller::Controller;
+pub use csrf::{Csrf, CsrfConfig, SameSite, token, verify};
 pub use db::{Database, DbError, Dialect};
+pub use email::{
+    Email, EmailError, EmailSender, FileEmailSender, NullEmailSender, StdoutEmailSender,
+};
 pub use error::Error;
+pub use i18n::{Catalog, I18n, I18nError};
 pub use jobs::{Job, JobError, JobRegistry, Perform, QueueConfig, WorkerPool};
 pub use model::{Model, ModelError};
 pub use peninsular_macros::{CrudModel, embed_views};
 pub use repository::{
-    Paginated, Pagination, Repository, SqlxModel, SqlxRepository, SqlxTransaction,
+    Direction, Filter, FilterValue, Paginated, Pagination, Query, Repository, SqlxModel,
+    SqlxRepository, SqlxTransaction,
 };
 pub use session::Session;
 pub use testing::TestApp;
+pub use validation::{Validate, Validation, ValidationError};
 pub use view::{View, ViewError};
