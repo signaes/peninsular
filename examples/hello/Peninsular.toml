@@ -1,0 +1,18 @@
+[application]
+name = "hello"
+env = "development"
+
+[server]
+bind = "127.0.0.1:3000"
+
+[database]
+url = "sqlite:./db/development.db"
+auto_migrate = true
+
+[views]
+root = "app/views"
+default_layout = "application"
+
+[sessions]
+secret_key = "hello-secret-key"
+cookie_name = "hello_session"

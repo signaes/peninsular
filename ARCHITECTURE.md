@@ -175,17 +175,52 @@ Workspace dependencies:
 - `tokio`
 - `insular` (local path)
 - `serde`, `serde_json`
-- `tracing`, `tracing-subscriber`
+- `tracing`
 - `thiserror`
+- `tower` 0.5 (used by `TestApp` and controller routing)
 - `tower-http`
 - `tower-cookies`
+- `cookie` (signed session cookies)
+- `sha2` (deriving 32-byte session keys)
 - `dotenvy`
 - `clap` (for CLI)
+- `anyhow` (for CLI)
+
+## M0 implementation status
+
+Implemented:
+
+- Workspace with three crates.
+- `config` — `Peninsular.toml`, env overrides, `.env`.
+- `db` — SQLite/Postgres pool, dialect-specific migration runner.
+- `model` — `Model` trait + `#[derive(CrudModel)]` (SQLite-only in M0).
+- `controller` — `Controller` trait with RESTful routes.
+- `view` — `insular::ViewEngine` wrapper.
+- `error` — central `Error` enum with `IntoResponse`.
+- `app` — `Application` builder (session/cookie/trace layers installed by default).
+- `testing` — `TestApp` harness.
+- `session` — signed cookie sessions + flash messages.
+- `csrf` — token generation and validation.
+- `auth` — `Authenticate` trait + sign-in/sign-out/current-user helpers.
+- `hello` example with model, controller, views, migrations, and integration tests.
+- `peninsular-cli` commands: `new`, `serve` (migration-only in M0), `migrate`, `generate` (controller, model, migration, scaffold).
+
+Still pending for M0:
+
+- Nothing. M0 is complete.
 
 ## Open questions for M0 implementation
 
-1. `Peninsular.toml` vs `peninsular.toml` — mirror Cargo's capitalized convention.
-2. Default SQLite pragmas: WAL, synchronous=NORMAL, cache_size=-64000.
-3. Controller file layout: one file per controller or one file per action?
+1. `Peninsular.toml` vs `peninsular.toml` — mirror Cargo's capitalized convention. **Decision:** `Peninsular.toml`.
+2. Default SQLite pragmas: WAL, synchronous=NORMAL, cache_size=-64000. **Decision:** locked.
+3. Controller file layout: one file per controller or one file per action? **Decision:** one file per controller.
 
-Next step: scaffold the workspace and write the first failing tests for `config` and `db`.
+## Recent divergences from original design
+
+- `Config` now stores `project_root` so `Application::new` can resolve migrations and views relative to the loaded config root instead of `std::env::current_dir()`.
+- `View::load` takes the view-root directory directly rather than the project root; the framework passes `config.views_root`.
+- `Controller` actions return `impl Future<Output = Result<Response, Error>> + Send` instead of `async fn` so generated route handlers satisfy Axum's `Handler` trait.
+- `peninsular serve` runs migrations only in M0; the actual server is started with `cargo run`.
+- The `peninsular-cli` binary target is named `peninsular` (for the command-line UX) and has `doc = false` to avoid a workspace doc collision with the `peninsular` library crate.
+
+Next step: M0 is complete. Begin M1 planning.

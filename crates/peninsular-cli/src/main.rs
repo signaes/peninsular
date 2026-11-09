@@ -1,0 +1,87 @@
+//! Peninsular CLI.
+
+mod generate;
+mod migrate;
+mod new;
+
+use clap::Parser;
+
+#[derive(Parser)]
+#[command(name = "peninsular", version)]
+enum Cli {
+    /// Create a new Peninsular application.
+    New {
+        /// Name of the application.
+        name: String,
+    },
+
+    /// Run the development server.
+    Serve,
+
+    /// Run database migrations.
+    Migrate,
+
+    /// Generate code.
+    Generate {
+        /// What to generate.
+        #[command(subcommand)]
+        kind: GenerateKind,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum GenerateKind {
+    /// Generate a controller.
+    Controller {
+        /// Controller name.
+        name: String,
+    },
+
+    /// Generate a model.
+    Model {
+        /// Model name.
+        name: String,
+    },
+
+    /// Generate a migration.
+    Migration {
+        /// Migration name.
+        name: String,
+    },
+
+    /// Generate a scaffold (model + controller + migration).
+    Scaffold {
+        /// Scaffold name.
+        name: String,
+    },
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
+
+    let cli = Cli::parse();
+    let root = std::env::current_dir()?;
+
+    match cli {
+        Cli::New { name } => new::run(&name)?,
+        Cli::Serve => {
+            tracing::info!(
+                "M0 note: `peninsular serve` runs migrations only. Start the server with `cargo run`."
+            );
+            let config = peninsular::Config::load_from(&root)?;
+            let db = peninsular::Database::connect(&config.database_url).await?;
+            db.run_migrations(&root).await?;
+            tracing::info!("migrations applied; start the server with `cargo run`");
+        }
+        Cli::Migrate => migrate::run().await?,
+        Cli::Generate { kind } => match kind {
+            GenerateKind::Controller { name } => generate::controller(&root, &name)?,
+            GenerateKind::Model { name } => generate::model(&root, &name)?,
+            GenerateKind::Migration { name } => generate::migration(&root, &name)?,
+            GenerateKind::Scaffold { name } => generate::scaffold(&root, &name)?,
+        },
+    }
+
+    Ok(())
+}

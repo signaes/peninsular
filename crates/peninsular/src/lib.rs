@@ -1,0 +1,36 @@
+//! Peninsular — a personal, Rails/Django-inspired web framework for Rust.
+//!
+//! Built on Axum, SQLx, SQLite/Postgres, and the `insular` HTML component
+//! library. See `ARCHITECTURE.md` for design decisions.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+// Allow the proc macros to refer to this crate as `peninsular` from within
+// the crate itself.
+#[cfg(test)]
+extern crate self as peninsular;
+
+pub mod app;
+pub mod auth;
+pub mod config;
+pub mod controller;
+pub mod csrf;
+pub mod db;
+pub mod error;
+pub mod model;
+pub mod session;
+pub mod testing;
+pub mod view;
+
+pub use app::{AppState, Application};
+pub use auth::{Authenticate, current_user, current_user_id, sign_in, sign_out};
+pub use config::{Config, ConfigError, Environment};
+pub use controller::Controller;
+pub use db::{Database, DbError, Dialect};
+pub use error::Error;
+pub use model::{Model, ModelError};
+pub use peninsular_macros::CrudModel;
+pub use session::Session;
+pub use testing::TestApp;
+pub use view::{View, ViewError};

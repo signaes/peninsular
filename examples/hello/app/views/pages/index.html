@@ -1,0 +1,8 @@
+<h2>{{ title }}</h2>
+
+<ul>
+  <li :each="post in posts">
+    <a href="/posts/{{ post.id }}">{{ post.title }}</a>
+  </li>
+</ul>
+

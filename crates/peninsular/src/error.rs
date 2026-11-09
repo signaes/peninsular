@@ -1,0 +1,109 @@
+//! Central error type and HTTP error responses.
+
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+
+/// The central error type for Peninsular applications.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Configuration error.
+    #[error("config error: {0}")]
+    Config(#[from] crate::config::ConfigError),
+
+    /// Database error.
+    #[error("database error: {0}")]
+    Database(#[from] crate::db::DbError),
+
+    /// Model error.
+    #[error("model error: {0}")]
+    Model(#[from] crate::model::ModelError),
+
+    /// View rendering error.
+    #[error("view error: {0}")]
+    View(String),
+
+    /// A requested resource was not found.
+    #[error("not found")]
+    NotFound,
+
+    /// Validation error, typically from a form.
+    #[error("validation error: {0}")]
+    Validation(String),
+
+    /// Authentication error.
+    #[error("unauthorized")]
+    Unauthorized,
+
+    /// Forbidden action.
+    #[error("forbidden")]
+    Forbidden,
+
+    /// A generic internal error.
+    #[error("internal error: {0}")]
+    Internal(String),
+}
+
+impl Error {
+    /// Return the HTTP status code that best represents this error.
+    pub fn status_code(&self) -> StatusCode {
+        match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    /// Return a short, safe message for external error pages.
+    pub fn public_message(&self) -> String {
+        match self {
+            Self::NotFound => "The requested page was not found.".to_string(),
+            Self::Validation(_) => "Please check your input and try again.".to_string(),
+            Self::Unauthorized => "You must be signed in to view this page.".to_string(),
+            Self::Forbidden => "You are not allowed to perform this action.".to_string(),
+            _ => "Something went wrong. Please try again later.".to_string(),
+        }
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let status = self.status_code();
+        let body = format!(
+            "<!DOCTYPE html><html><head><title>Error</title></head><body><h1>{}</h1><p>{}</p></body></html>",
+            status.as_u16(),
+            self.public_message()
+        );
+
+        (status, [("content-type", "text/html")], body).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn not_found_has_404_status() {
+        let err = Error::NotFound;
+
+        assert_eq!(err.status_code(), StatusCode::NOT_FOUND);
+        assert!(err.public_message().contains("not found"));
+    }
+
+    #[test]
+    fn unauthorized_has_401_status() {
+        let err = Error::Unauthorized;
+
+        assert_eq!(err.status_code(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[test]
+    fn database_error_maps_to_500() {
+        let err = Error::Database(crate::db::DbError::UnsupportedOperation);
+
+        assert_eq!(err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(err.public_message().contains("Something went wrong"));
+    }
+}

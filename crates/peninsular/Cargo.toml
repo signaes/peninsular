@@ -1,0 +1,33 @@
+[package]
+name = "peninsular"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Personal Rails/Django-inspired web framework for Rust"
+
+[dependencies]
+peninsular-macros = { workspace = true }
+insular = { workspace = true }
+axum = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+tower = { workspace = true }
+tower-cookies = { workspace = true }
+cookie = { workspace = true }
+sha2 = { workspace = true }
+tower-http = { workspace = true }
+dotenvy = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { version = "3.14" }
+temp-env = { version = "0.3" }
+serial_test = { version = "3.2" }
