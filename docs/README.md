@@ -19,3 +19,7 @@ Locked design decisions and milestone plans live in
   overrides, and environment variables.
 - [Background jobs](./jobs.md) — defining, enqueueing, and running Solid
   Queue-style background jobs.
+- [CSRF protection](./csrf.md) — synchronizer tokens, double-submit cookies,
+  and safe-method rejection.
+- [Password resets](./password_resets.md) — secure token-based password reset
+  flow.

@@ -6,6 +6,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::response::Response;
+use axum::routing::MethodRouter;
 use serde::Serialize;
 use tower::ServiceExt;
 
@@ -71,9 +72,20 @@ impl TestApp {
         self
     }
 
+    /// Mount a plain Axum route.
+    pub fn route(mut self, path: &str, method_router: MethodRouter<crate::app::AppState>) -> Self {
+        self.application = self.application.route(path, method_router);
+        self
+    }
+
     /// Return a clone of the Axum router with state applied.
     pub fn router(&self) -> Router<()> {
         self.application.router()
+    }
+
+    /// Return a reference to the test database handle.
+    pub fn db(&self) -> &Database {
+        &self.db
     }
 
     /// Return a repository for the given model backed by the test database.
@@ -156,6 +168,25 @@ impl TestApp {
             .uri(path)
             .method("PUT")
             .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
+
+        let response = self.request(request).await?;
+        Ok(TestResponse::new(response).await)
+    }
+
+    /// Send a `PUT` request with a URL-encoded form body.
+    pub async fn put_form(&self, path: &str, body: impl Serialize) -> Result<TestResponse, Error> {
+        let body = serde_urlencoded::to_string(&body)
+            .map_err(|err| Error::Internal(format!("failed to serialize form: {err}")))?;
+
+        let request = Request::builder()
+            .uri(path)
+            .method("PUT")
+            .header(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(Body::from(body))
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 

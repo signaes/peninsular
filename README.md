@@ -21,8 +21,9 @@ familiar from larger frameworks while staying close to Axum escape hatches.
   `Perform` traits, `#[derive(Job)]`, dedicated worker binary, and
   `ControllerContext::enqueue`.
 - **Post-M2** — email sender trait with dev backends, form/model validation
-  helpers, `Query` builder for repositories, TOML-based i18n, and hardened CSRF
-  (safe-method rejection, double-submit cookie, token rotation on login).
+  helpers, `Query` builder for repositories, TOML-based i18n, hardened CSRF
+  (safe-method rejection, double-submit cookie, token rotation on login), and
+  password reset flow with secure tokens.
 
 ## Documentation
 
