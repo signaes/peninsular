@@ -1,0 +1,212 @@
+# peninsular
+
+A personal, Rails/Django-inspired web framework for Rust. Built on Axum, SQLx,
+SQLite/Postgres, and the [`insular`](https://github.com/signaes/insular) HTML
+component library.
+
+Peninsular is intentionally small and opinionated: it wants a solo developer to
+spin up a server-rendered web app in minutes, with conventions that feel
+familiar from larger frameworks while staying close to Axum escape hatches.
+
+## Status
+
+- **M0** — workspace, config, database connection, migrations, `Model` +
+  `#[derive(CrudModel)]`, `Controller` routing, views, sessions, CSRF, auth
+  scaffold, testing harness, CLI, and the `hello` example.
+- **M1** — persistence layer refactor: controllers talk to repositories, not
+  models or the database directly. `Repository<T>` trait with a default SQLite
+  SQLx implementation, `ControllerContext`, and `Config::default_per_page`.
+
+## Documentation
+
+For architecture decisions, deep-dives, and worked examples, see the
+[`docs/`](./docs) directory. Locked design decisions are recorded in
+[`ARCHITECTURE.md`](./ARCHITECTURE.md).
+
+## Quick start
+
+Install the CLI from this repository:
+
+```sh
+cargo install --path crates/peninsular-cli
+```
+
+Create a new app and start the dev server:
+
+```sh
+peninsular new my_app
+cd my_app
+cargo run
+```
+
+Open `http://127.0.0.1:3000` in your browser.
+
+## The CLI commands
+
+- `peninsular new <name>` — scaffold a new application.
+- `peninsular serve` — run pending migrations and start the dev server.
+- `peninsular migrate` — apply pending migrations.
+- `peninsular generate controller <name>` — scaffold a controller module.
+- `peninsular generate model <name>` — scaffold a model module.
+- `peninsular generate migration <name>` — scaffold SQLite and Postgres migration
+  files.
+- `peninsular generate scaffold <name>` — generate a model, controller,
+  migrations, and views for a resource.
+
+## Application structure
+
+A Peninsular app looks like this:
+
+```
+my_app/
+├── Cargo.toml
+├── Peninsular.toml
+├── migrations/
+│   ├── sqlite/
+│   │   └── 001_initial.sql
+│   └── postgres/
+│       └── 001_initial.sql
+├── app/
+│   ├── controllers/
+│   ├── models/
+│   └── views/
+│       ├── pages/
+│       ├── components/
+│       └── layouts/
+├── src/
+│   ├── main.rs
+│   └── lib.rs
+├── public/
+└── tests/
+```
+
+## Configuration
+
+`Peninsular.toml`:
+
+```toml
+[application]
+name = "my_app"
+env = "development"
+
+[server]
+bind = "127.0.0.1:3000"
+
+[database]
+url = "sqlite:./db/development.db"
+auto_migrate = true
+
+[views]
+root = "app/views"
+default_layout = "application"
+
+[sessions]
+secret_key = "..."   # or read from env PENINSULAR_SECRET_KEY
+cookie_name = "peninsular_session"
+```
+
+Environment-specific overrides live in `config/development.toml`,
+`config/test.toml`, and `config/production.toml`. `.env` files are loaded
+automatically.
+
+## Models and repositories
+
+Define a model with `#[derive(CrudModel)]`:
+
+```rust
+use peninsular::CrudModel;
+
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow, CrudModel)]
+#[table = "posts"]
+pub struct Post {
+    #[primary_key]
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+}
+```
+
+Controllers interact with persistence through a `Repository<Post>`:
+
+```rust
+use peninsular::{Controller, ControllerContext, Error, Repository};
+
+#[derive(Clone)]
+pub struct PostsController;
+
+impl Controller for PostsController {
+    fn base_path() -> &'static str { "/posts" }
+
+    async fn index(ctx: ControllerContext) -> Result<axum::response::Response, Error> {
+        let mut repo = ctx.repository::<Post>();
+        let posts = repo.find_all(None).await?;
+        // render with ctx.view() ...
+    }
+}
+```
+
+See [`docs/models-and-repositories.md`](./docs/models-and-repositories.md) for
+insert, update, delete, pagination, count, and transactions.
+
+## Controllers
+
+A controller is a `Clone + Send + Sync + 'static` type that implements the
+`Controller` trait. It exposes RESTful actions (`index`, `show`, `new`, `create`,
+`edit`, `update`, `destroy`) and a base path. Mount it with
+`Application::resource::<MyController>()`.
+
+Plain Axum routes remain first-class via `Application::route`.
+
+See [`docs/controllers.md`](./docs/controllers.md).
+
+## Views
+
+Views are `insular` templates. `ViewEngine::load` reads pages from
+`app/views/pages/`, components from `app/views/components/`, and layouts from
+`app/views/layouts/`. Controllers render through `ctx.view().render_page(...)`.
+
+See [`docs/views.md`](./docs/views.md) and the [`insular`
+documentation](https://github.com/signaes/insular).
+
+## Database strategy
+
+The database URL drives the driver:
+
+- `sqlite:./db/development.db` — SQLite with WAL, normal sync, and 64MB cache.
+- `postgres://...` — PostgreSQL.
+
+Migrations live under `migrations/<dialect>/NNN_name.sql`. The runner picks the
+dialect folder matching the connection URL and applies pending files in order.
+
+In development, migrations run automatically on boot unless `auto_migrate = false`.
+
+## Testing
+
+`TestApp` loads configuration from a project root, swaps the database URL for a
+test-scoped SQLite file, and exposes the router for `tower::ServiceExt::oneshot`
+requests:
+
+```rust
+use peninsular::TestApp;
+use my_app::controllers::posts::PostsController;
+
+#[tokio::test]
+async fn lists_posts() {
+    let app = TestApp::new_in(std::env::current_dir().unwrap())
+        .await
+        .unwrap()
+        .resource::<PostsController>();
+    // issue requests ...
+}
+```
+
+## Repository structure
+
+- `crates/peninsular` — framework library.
+- `crates/peninsular-macros` — `#[derive(CrudModel)]` and future proc macros.
+- `crates/peninsular-cli` — `peninsular` binary.
+- `examples/hello` — demo app exercising M0/M1 features.
+
+## License
+
+MIT
