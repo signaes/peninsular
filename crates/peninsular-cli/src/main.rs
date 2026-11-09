@@ -2,6 +2,7 @@
 
 mod docs;
 mod generate;
+mod jobs;
 mod migrate;
 mod new;
 mod test;
@@ -51,6 +52,9 @@ enum Cli {
         open: bool,
     },
 
+    /// Run the background job worker.
+    Jobs,
+
     /// Generate code.
     Generate {
         /// What to generate.
@@ -84,6 +88,12 @@ enum GenerateKind {
         /// Scaffold name.
         name: String,
     },
+
+    /// Generate a background job.
+    Job {
+        /// Job name.
+        name: String,
+    },
 }
 
 #[tokio::main]
@@ -105,6 +115,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied; start the server with `cargo run`");
         }
         Cli::Migrate => migrate::run().await?,
+        Cli::Jobs => jobs::run(&root)?,
         Cli::Docs { topic, list } => docs::run(topic.as_deref(), list)?,
         Cli::Test {
             name,
@@ -117,6 +128,7 @@ async fn main() -> anyhow::Result<()> {
             GenerateKind::Model { name } => generate::model(&root, &name)?,
             GenerateKind::Migration { name } => generate::migration(&root, &name)?,
             GenerateKind::Scaffold { name } => generate::scaffold(&root, &name)?,
+            GenerateKind::Job { name } => generate::job(&root, &name)?,
         },
     }
 

@@ -1,12 +1,14 @@
 //! Code generators for `peninsular generate`.
 
 mod controllers;
+mod jobs;
 mod migrations;
 mod models;
 mod util;
 mod views;
 
 pub use controllers::controller;
+pub use jobs::job;
 pub use migrations::migration;
 pub use models::model;
 

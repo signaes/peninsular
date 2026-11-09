@@ -6,6 +6,20 @@ separate worker process.
 
 > v1 is SQLite-only. Other databases return `JobError::UnsupportedDialect`.
 
+## Generating a job
+
+Use the CLI to scaffold a job:
+
+```bash
+peninsular generate job SendEmail
+```
+
+This creates:
+
+- `src/jobs/send_email.rs` — the `SendEmail` struct and its `Perform` impl.
+- `src/jobs.rs` — registers the job in the application's registry.
+- `tests/jobs/send_email_test.rs` — basic metadata and perform tests.
+
 ## Defining a job
 
 A job is two traits:
@@ -56,6 +70,8 @@ A Peninsular app generated with `peninsular new` includes a `src/bin/jobs.rs`
 binary. Run it with:
 
 ```bash
+peninsular jobs
+# or directly:
 cargo run --bin jobs
 ```
 

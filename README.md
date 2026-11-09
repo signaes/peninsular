@@ -52,7 +52,9 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular migrate` — apply pending migrations.
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
 - `peninsular docs [topic]` — read built-in documentation.
+- `peninsular jobs` — run the background job worker.
 - `peninsular generate controller <name>` — scaffold a controller module.
+- `peninsular generate job <name>` — scaffold a background job.
 - `peninsular generate model <name>` — scaffold a model module.
 - `peninsular generate migration <name>` — scaffold SQLite and Postgres migration
   files.
@@ -240,8 +242,19 @@ ctx.enqueue(SendEmail { to: "user@example.com".into() }).await?;
 ```
 
 ```sh
+peninsular jobs
+# or directly:
 cargo run --bin jobs
 ```
+
+Generate a new job with:
+
+```sh
+peninsular generate job SendEmail
+```
+
+This creates `src/jobs/send_email.rs`, registers the job in `src/jobs.rs`, and
+adds a test file under `tests/jobs/send_email_test.rs`.
 
 See [`docs/jobs.md`](./docs/jobs.md) for configuration, retries, testing, and
 registry details.

@@ -53,6 +53,7 @@ pub fn run(name: &str) -> Result<()> {
     write_file(&project_root, "migrations/sqlite/.gitkeep", "")?;
     write_file(&project_root, "migrations/postgres/.gitkeep", "")?;
     write_file(&project_root, "tests/controllers/.gitkeep", "")?;
+    write_file(&project_root, "tests/jobs/.gitkeep", "")?;
     write_file(&project_root, "tests/models/.gitkeep", "")?;
     write_file(&project_root, "tests/integration/.gitkeep", "")?;
 
@@ -166,6 +167,7 @@ mod tests {
         assert!(project.join("app/views/layouts/application.html").exists());
         assert!(project.join("migrations/sqlite/.gitkeep").exists());
         assert!(project.join("tests/controllers/.gitkeep").exists());
+        assert!(project.join("tests/jobs/.gitkeep").exists());
         assert!(project.join("tests/models/.gitkeep").exists());
         assert!(project.join("tests/integration/.gitkeep").exists());
     }
