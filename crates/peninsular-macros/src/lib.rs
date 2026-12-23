@@ -8,6 +8,7 @@ mod embed_views;
 mod job;
 
 use proc_macro::TokenStream;
+use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 
 /// Embed application views so release binaries do not need `app/views` on disk.
@@ -50,12 +51,12 @@ pub fn derive_crud_model(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::DeriveInput);
 
     match derive_crud_model_inner(input) {
-        Ok(tokens) => tokens,
+        Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }
 }
 
-fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream, syn::Error> {
+fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream2, syn::Error> {
     let struct_name = &input.ident;
 
     let syn::Data::Struct(data) = &input.data else {
@@ -132,7 +133,7 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream, syn::
         }
     };
 
-    Ok(expanded.into())
+    Ok(expanded)
 }
 
 struct ParsedField {
@@ -214,4 +215,143 @@ fn parse_primary_key(fields: &[ParsedField]) -> Result<&ParsedField, syn::Error>
     }
 
     Ok(primary_keys[0])
+}
+
+#[cfg(test)]
+mod tests {
+    use syn::parse_quote;
+
+    use super::*;
+
+    #[test]
+    fn derives_model_and_sqlx_bindings() {
+        let input: syn::DeriveInput = parse_quote! {
+            #[table = "posts"]
+            struct Post {
+                #[primary_key]
+                id: i64,
+                title: String,
+            }
+        };
+
+        let tokens = derive_crud_model_inner(input).unwrap().to_string();
+
+        assert!(tokens.contains(r#"const TABLE_NAME : & 'static str = "posts""#));
+        assert!(tokens.contains("const PRIMARY_KEY : & 'static str = stringify ! (id)"));
+        assert!(tokens.contains("impl peninsular :: SqlxModel for Post"));
+        assert!(tokens.contains("query = query . bind (& self . title)"));
+    }
+
+    #[test]
+    fn rejects_non_structs() {
+        let input: syn::DeriveInput = parse_quote! {
+            enum Choice {
+                One,
+            }
+        };
+
+        let err = derive_crud_model_inner(input).unwrap_err();
+        assert!(err.to_string().contains("only be derived for structs"));
+    }
+
+    #[test]
+    fn rejects_missing_and_malformed_table_attribute() {
+        let missing: syn::DeriveInput = parse_quote! {
+            struct Post {
+                #[primary_key]
+                id: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(missing)
+                .unwrap_err()
+                .to_string()
+                .contains("requires a #[table")
+        );
+
+        let path_only: syn::DeriveInput = parse_quote! {
+            #[table]
+            struct Post {
+                #[primary_key]
+                id: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(path_only)
+                .unwrap_err()
+                .to_string()
+                .contains("must be in the form")
+        );
+
+        let non_literal: syn::DeriveInput = parse_quote! {
+            #[table = 42]
+            struct Post {
+                #[primary_key]
+                id: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(non_literal)
+                .unwrap_err()
+                .to_string()
+                .contains("must be a string literal")
+        );
+
+        let non_string_literal: syn::DeriveInput = parse_quote! {
+            #[table = 42u8]
+            struct Post {
+                #[primary_key]
+                id: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(non_string_literal)
+                .unwrap_err()
+                .to_string()
+                .contains("must be a string literal")
+        );
+    }
+
+    #[test]
+    fn rejects_tuple_structs_and_invalid_primary_keys() {
+        let tuple: syn::DeriveInput = parse_quote! {
+            #[table = "posts"]
+            struct Post(i64, String);
+        };
+        assert!(
+            derive_crud_model_inner(tuple)
+                .unwrap_err()
+                .to_string()
+                .contains("does not support tuple structs")
+        );
+
+        let no_key: syn::DeriveInput = parse_quote! {
+            #[table = "posts"]
+            struct Post {
+                id: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(no_key)
+                .unwrap_err()
+                .to_string()
+                .contains("exactly one #[primary_key]")
+        );
+
+        let two_keys: syn::DeriveInput = parse_quote! {
+            #[table = "posts"]
+            struct Post {
+                #[primary_key]
+                id: i64,
+                #[primary_key]
+                other: i64,
+            }
+        };
+        assert!(
+            derive_crud_model_inner(two_keys)
+                .unwrap_err()
+                .to_string()
+                .contains("exactly one #[primary_key]")
+        );
+    }
 }

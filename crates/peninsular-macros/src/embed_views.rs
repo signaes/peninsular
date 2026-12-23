@@ -16,12 +16,16 @@ pub fn expand(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 }
 
 fn expand_inner(input: TokenStream2) -> Result<TokenStream2, syn::Error> {
-    let path_lit = syn::parse2::<LitStr>(input)?;
-    let rel_root = path_lit.value();
-
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
         .map(PathBuf::from)
         .map_err(|err| syn::Error::new(Span::call_site(), err.to_string()))?;
+
+    expand_with_root(input, &manifest_dir)
+}
+
+fn expand_with_root(input: TokenStream2, manifest_dir: &Path) -> Result<TokenStream2, syn::Error> {
+    let path_lit = syn::parse2::<LitStr>(input)?;
+    let rel_root = path_lit.value();
     let root = manifest_dir.join(&rel_root);
 
     if !root.exists() {
@@ -135,4 +139,66 @@ fn ident_for(relative: &str) -> syn::Ident {
         .map(|ch| if ch.is_alphanumeric() { ch } else { '_' })
         .collect();
     syn::Ident::new(&format!("__PENINSULAR_VIEW_{sanitized}"), Span::call_site())
+}
+
+#[cfg(test)]
+mod tests {
+    use quote::quote;
+
+    use super::*;
+
+    fn temp_views(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "peninsular_embed_views_{label}_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("views/pages")).unwrap();
+        std::fs::create_dir_all(dir.join("views/.hidden")).unwrap();
+        std::fs::write(dir.join("views/pages/index.html"), "<h1>Hi</h1>").unwrap();
+        std::fs::write(dir.join("views/pages/about.html"), "<h1>About</h1>").unwrap();
+        std::fs::write(dir.join("views/.hidden/file.html"), "hidden").unwrap();
+        dir
+    }
+
+    #[test]
+    fn collects_files_sorted_and_skips_hidden_directories() {
+        let dir = temp_views("collect");
+        let files = collect_files(&dir.join("views")).unwrap();
+        let relative: Vec<_> = files.iter().map(|(path, _)| path.as_str()).collect();
+
+        assert_eq!(relative, vec!["pages/about.html", "pages/index.html"]);
+        assert_eq!(
+            ident_for("pages/index.html").to_string(),
+            "__PENINSULAR_VIEW_pages_index_html"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn expands_embedded_views_for_manifest_root() {
+        let dir = temp_views("expand");
+        let input: TokenStream2 = quote!("views");
+
+        let tokens = expand_with_root(input, &dir).unwrap().to_string();
+
+        assert!(tokens.contains("include_str"));
+        assert!(tokens.contains("pub fn view"));
+        assert!(tokens.contains("View :: load"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_missing_view_root_and_non_literal_input() {
+        let dir = std::env::temp_dir().join(format!(
+            "peninsular_embed_views_missing_{}",
+            std::process::id()
+        ));
+        let missing = expand_with_root(quote!("views"), &dir).unwrap_err();
+        assert!(missing.to_string().contains("view root does not exist"));
+
+        let not_literal: TokenStream2 = quote!(42);
+        let err = expand_with_root(not_literal, &dir).unwrap_err();
+        assert!(!err.to_string().is_empty());
+    }
 }

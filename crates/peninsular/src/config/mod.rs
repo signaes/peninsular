@@ -344,17 +344,57 @@ default_locale = "pt-BR"
     fn load_rejects_invalid_default_per_page_override() {
         let root = tempfile::tempdir().unwrap();
 
-        temp_env::with_var("PENINSULAR_DEFAULT_PER_PAGE", Some("0"), || {
-            let err = Config::load_from(root.path()).unwrap_err();
+        for value in ["0", "not-a-number"] {
+            temp_env::with_var("PENINSULAR_DEFAULT_PER_PAGE", Some(value), || {
+                let err = Config::load_from(root.path()).unwrap_err();
 
-            assert!(matches!(
-                err,
-                ConfigError::InvalidEnvVar {
-                    name: "PENINSULAR_DEFAULT_PER_PAGE",
-                    ..
-                }
-            ));
-        });
+                assert!(matches!(
+                    err,
+                    ConfigError::InvalidEnvVar {
+                        name: "PENINSULAR_DEFAULT_PER_PAGE",
+                        ..
+                    }
+                ));
+            });
+        }
+    }
+
+    #[test]
+    fn environment_names_and_parsing() {
+        assert_eq!(
+            Environment::from_name("PRODUCTION"),
+            Some(Environment::Production)
+        );
+        assert_eq!(Environment::from_name("unknown"), None);
+        assert_eq!(Environment::Development.name(), "development");
+        assert_eq!(Environment::Test.name(), "test");
+        assert_eq!(Environment::Production.name(), "production");
+    }
+
+    #[test]
+    #[serial]
+    fn load_keeps_non_sqlite_jobs_url_and_absolute_views_root() {
+        let root = tempfile::tempdir().unwrap();
+        let views = root.path().join("custom_views");
+        write(
+            root.path(),
+            "Peninsular.toml",
+            &format!(
+                r#"
+[database]
+url = "postgres://localhost/app"
+
+[views]
+root = "{}"
+"#,
+                views.display()
+            ),
+        );
+
+        let config = Config::load_from(root.path()).unwrap();
+
+        assert_eq!(config.jobs_database_url, "postgres://localhost/app");
+        assert_eq!(config.views_root, views);
     }
 
     #[test]

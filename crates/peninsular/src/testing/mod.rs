@@ -337,6 +337,46 @@ mod tests {
         name: String,
     }
 
+    struct FailingSerialize;
+
+    impl serde::Serialize for FailingSerialize {
+        fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
+        where
+            S: serde::Serializer,
+        {
+            use serde::ser::Error as _;
+
+            Err(S::Error::custom("nope"))
+        }
+    }
+
+    #[tokio::test]
+    async fn test_app_reports_invalid_requests_and_serialization_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let app = TestApp::new_in(root.path()).await.unwrap();
+        let bad_path = "/bad path";
+
+        assert!(app.get(bad_path).await.is_err());
+        assert!(app.post(bad_path, serde_json::json!({})).await.is_err());
+        assert!(
+            app.post_form(bad_path, serde_json::json!({}))
+                .await
+                .is_err()
+        );
+        assert!(app.put(bad_path, serde_json::json!({})).await.is_err());
+        assert!(app.put_form(bad_path, serde_json::json!({})).await.is_err());
+        assert!(app.post("/x", FailingSerialize).await.is_err());
+        assert!(app.post_form("/x", FailingSerialize).await.is_err());
+        assert!(app.put("/x", FailingSerialize).await.is_err());
+        assert!(app.put_form("/x", FailingSerialize).await.is_err());
+        assert!(app.with_cookie("bad\ncookie").get("/").await.is_err());
+
+        let file_root = tempfile::tempdir().unwrap();
+        let file = file_root.path().join("not_a_dir");
+        std::fs::write(&file, "x").unwrap();
+        assert!(TestApp::new_in(&file).await.is_err());
+    }
+
     #[tokio::test]
     async fn test_app_helpers_cover_http_methods_cookies_and_seed() {
         let root = tempfile::tempdir().unwrap();

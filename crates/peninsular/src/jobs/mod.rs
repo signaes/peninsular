@@ -152,4 +152,27 @@ mod tests {
         assert_eq!(processed, 1);
         assert_eq!(*COUNTER.lock().unwrap(), 5);
     }
+
+    #[tokio::test]
+    async fn job_helpers_reject_postgres_database() {
+        let db = crate::db::Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let registry = JobRegistry::new();
+
+        assert!(matches!(
+            enqueue(&db, BumpCounter { amount: 1 }).await,
+            Err(JobError::UnsupportedDialect)
+        ));
+        assert!(matches!(
+            enqueue_on(&db, "mail", BumpCounter { amount: 1 }).await,
+            Err(JobError::UnsupportedDialect)
+        ));
+        assert!(matches!(
+            drain_once(&db, &registry, &[]).await,
+            Err(JobError::UnsupportedDialect)
+        ));
+    }
 }

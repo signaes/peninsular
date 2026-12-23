@@ -256,6 +256,46 @@ mod tests {
 
     #[tokio::test]
     #[serial]
+    async fn application_run_rejects_invalid_bind_and_boots_with_valid_bind() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("app/views")).unwrap();
+        let mut config = crate::config::Config::load_from(dir.path()).unwrap();
+        config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
+        config.jobs_database_url = format!("sqlite:{}", dir.path().join("jobs.db").display());
+        config.auto_migrate = false;
+        config.bind = "not-an-address".to_string();
+
+        let app = Application::new(config.clone()).await.unwrap();
+        let err = app.run().await.unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+
+        config.bind = "127.0.0.1:0".to_string();
+        let app = Application::new(config).await.unwrap();
+        let handle = tokio::spawn(app.run());
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        handle.abort();
+        let _ = handle.await;
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn application_falls_back_when_locale_catalogs_are_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("app/views")).unwrap();
+        std::fs::create_dir_all(dir.path().join("config/locales")).unwrap();
+        std::fs::write(dir.path().join("config/locales/en.toml"), "broken = {").unwrap();
+        let mut config = crate::config::Config::load_from(dir.path()).unwrap();
+        config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
+        config.jobs_database_url = format!("sqlite:{}", dir.path().join("jobs.db").display());
+        config.auto_migrate = false;
+
+        let app = Application::new(config).await.unwrap();
+
+        assert_eq!(app.state().i18n.t("missing"), "missing");
+    }
+
+    #[tokio::test]
+    #[serial]
     async fn context_transaction_returns_unsupported_for_postgres() {
         let dir = tempfile::tempdir().unwrap();
         let mut config = crate::config::Config::load_from(dir.path()).unwrap();

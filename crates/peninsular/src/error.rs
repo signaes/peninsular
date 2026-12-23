@@ -151,6 +151,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rate_limit_error_converts_to_internal_error() {
+        let err: Error = crate::auth::RateLimitError::Poisoned.into();
+
+        assert!(matches!(err, Error::Internal(_)));
+        assert_eq!(err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
     #[tokio::test]
     async fn into_response_renders_html_with_status() {
         let response = Error::Forbidden.into_response();

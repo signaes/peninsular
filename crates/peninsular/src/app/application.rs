@@ -115,18 +115,7 @@ impl Application {
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidInput, err))?;
 
         let listener = tokio::net::TcpListener::bind(bind).await?;
-        let router = self
-            .router
-            .layer(axum::middleware::from_fn_with_state(
-                self.state.clone(),
-                crate::session::session_layer,
-            ))
-            .layer(CookieManagerLayer::default())
-            .layer(TraceLayer::new_for_http())
-            .layer(axum::middleware::from_fn(
-                super::method_override::method_override_layer,
-            ))
-            .with_state(self.state);
+        let router = self.router();
 
         axum::serve(listener, router).await
     }

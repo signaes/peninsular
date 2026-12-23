@@ -594,6 +594,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sqlite_store_rejects_postgres_database() {
+        let db = Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let store = SqlxResetTokenStore;
+        let expires_at = Utc::now();
+
+        assert!(matches!(
+            store.create(&db, "u1", "hash", expires_at).await,
+            Err(DbError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            store.find_by_token_hash(&db, "hash").await,
+            Err(DbError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            store.mark_used(&db, "hash").await,
+            Err(DbError::UnsupportedOperation)
+        ));
+    }
+
+    #[tokio::test]
     async fn reset_password_fails_for_reused_token() {
         let db = setup_db().await;
         let store = SqlxResetTokenStore;

@@ -33,6 +33,16 @@ impl WorkerPool {
 
     /// Run the worker pool until a shutdown signal is received.
     pub async fn run(self) -> Result<(), JobError> {
+        self.run_until(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+    }
+
+    async fn run_until<F>(self, shutdown_signal: F) -> Result<(), JobError>
+    where
+        F: std::future::Future<Output = ()>,
+    {
         let Database::Sqlite(pool) = &self.db else {
             return Err(JobError::UnsupportedDialect);
         };
@@ -40,7 +50,7 @@ impl WorkerPool {
         record::ensure_schema(pool).await?;
 
         let mut running = JoinSet::new();
-        let mut shutdown = std::pin::pin!(tokio::signal::ctrl_c());
+        let mut shutdown = std::pin::pin!(shutdown_signal);
 
         loop {
             if running.len() < self.config.concurrency {
@@ -257,6 +267,62 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(status(pool, failing_id).await.0, "failed");
+    }
+
+    #[tokio::test]
+    async fn worker_pool_runs_jobs_until_shutdown() {
+        let db = crate::testing::test_database().await.unwrap();
+        let Database::Sqlite(pool) = &db else {
+            panic!("expected sqlite");
+        };
+        let query_pool = pool.clone();
+        record::ensure_schema(pool).await.unwrap();
+        record::insert(pool, "default", "OkJob", &serde_json::json!({}), 0, 1)
+            .await
+            .unwrap();
+
+        let mut registry = JobRegistry::new();
+        registry.register::<OkJob>();
+        let config = QueueConfig {
+            queues: vec!["default".to_string()],
+            concurrency: 1,
+            poll_interval: Duration::from_millis(5),
+            retry_delays: vec![],
+        };
+        let worker = WorkerPool::new(db, registry, config);
+        let (shutdown, receiver) = tokio::sync::oneshot::channel::<()>();
+        let handle = tokio::spawn(worker.run_until(async {
+            let _ = receiver.await;
+        }));
+
+        let mut finished = false;
+        for _ in 0..100 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let (job_status, _) = status(&query_pool, 1).await;
+            if job_status == "finished" {
+                finished = true;
+                break;
+            }
+        }
+
+        let _ = shutdown.send(());
+        handle.await.unwrap().unwrap();
+        assert!(finished);
+    }
+
+    #[tokio::test]
+    async fn worker_pool_rejects_postgres_database() {
+        let db = Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let worker = WorkerPool::new(db, JobRegistry::new(), QueueConfig::default());
+
+        assert!(matches!(
+            worker.run().await,
+            Err(JobError::UnsupportedDialect)
+        ));
     }
 
     #[tokio::test]

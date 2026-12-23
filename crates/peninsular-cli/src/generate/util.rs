@@ -200,4 +200,17 @@ mod tests {
 
         assert!(err.to_string().contains("could not find package name"));
     }
+
+    #[test]
+    fn update_module_index_creates_file_and_avoids_duplicates() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("src")).unwrap();
+
+        update_module_index(root.path(), "src/controllers", "posts").unwrap();
+        update_module_index(root.path(), "src/controllers", "posts").unwrap();
+
+        let contents = std::fs::read_to_string(root.path().join("src/controllers.rs")).unwrap();
+        assert!(contents.starts_with("//! Application src/controllers."));
+        assert_eq!(contents.matches("pub mod posts;").count(), 1);
+    }
 }

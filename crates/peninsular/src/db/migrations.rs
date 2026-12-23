@@ -163,3 +163,30 @@ async fn apply_migration(db: &Database, migration: &Migration) -> Result<(), DbE
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_migration_name_accepts_versions_and_rejects_bad_stems() {
+        let path = Path::new("001_create_users.sql");
+
+        let (version, name) = parse_migration_name("001_create_users", path).unwrap();
+        assert_eq!(version, 1);
+        assert_eq!(name, "create_users");
+
+        assert!(matches!(
+            parse_migration_name("001create", Path::new("001create.sql")),
+            Err(DbError::InvalidMigrationVersion(_))
+        ));
+        assert!(matches!(
+            parse_migration_name("abc_bad", Path::new("abc_bad.sql")),
+            Err(DbError::InvalidMigrationVersion(_))
+        ));
+        assert!(matches!(
+            parse_migration_name("001", Path::new("001.sql")),
+            Err(DbError::InvalidMigrationVersion(_))
+        ));
+    }
+}

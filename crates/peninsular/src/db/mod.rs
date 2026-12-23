@@ -195,6 +195,33 @@ mod tests {
     }
 
     #[tokio::test]
+    #[serial]
+    async fn connect_rejects_unknown_url_and_creates_parent_dirs() {
+        let err = Database::connect("mysql://localhost/app")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::UnsupportedUrl(_)));
+
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite:{}", dir.path().join("nested/app.db").display());
+        let db = Database::connect(&url).await.unwrap();
+
+        assert_eq!(db.dialect(), Dialect::Sqlite);
+        assert!(dir.path().join("nested").is_dir());
+    }
+
+    #[tokio::test]
+    async fn dialect_reports_postgres_for_lazy_pool() {
+        let db = Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+
+        assert_eq!(db.dialect(), Dialect::Postgres);
+    }
+
+    #[tokio::test]
     async fn dialect_from_url_recognizes_schemes() {
         assert_eq!(Dialect::from_url("sqlite:./app.db"), Some(Dialect::Sqlite));
         assert_eq!(
@@ -340,6 +367,34 @@ mod tests {
         let err = db.run_migrations(root.path()).await.unwrap_err();
 
         assert!(matches!(err, DbError::InvalidMigrationVersion(_)));
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn run_migrations_ignores_non_sql_files_and_reports_unreadable_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = temp_db_path(&dir);
+        let db = Database::connect(&url).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        write_migration(
+            root.path(),
+            "sqlite",
+            "001_ok.sql",
+            "CREATE TABLE ok (id INTEGER);",
+        );
+        std::fs::write(root.path().join("migrations/sqlite/README.txt"), "ignored").unwrap();
+
+        db.run_migrations(root.path()).await.unwrap();
+
+        let broken_root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(broken_root.path().join("migrations")).unwrap();
+        std::fs::write(
+            broken_root.path().join("migrations/sqlite"),
+            "not a directory",
+        )
+        .unwrap();
+        let err = db.run_migrations(broken_root.path()).await.unwrap_err();
+        assert!(matches!(err, DbError::MigrationIo(_, _)));
     }
 
     #[tokio::test]

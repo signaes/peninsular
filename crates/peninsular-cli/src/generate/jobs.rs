@@ -164,9 +164,65 @@ mod tests {
         .unwrap();
 
         register_in_registry(root.path(), "SendEmail").unwrap();
+        register_in_registry(root.path(), "SendEmail").unwrap();
 
         let contents = fs::read_to_string(root.path().join("src/jobs.rs")).unwrap();
-        assert!(contents.contains("registry.register::<SendEmail>();"));
+        assert_eq!(
+            contents
+                .matches("registry.register::<SendEmail>();")
+                .count(),
+            1
+        );
         assert!(contents.contains("fn register_all(registry: &mut JobRegistry)"));
+    }
+
+    #[test]
+    fn job_generates_source_module_registration_and_test() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("src")).unwrap();
+        fs::write(
+            root.path().join("Cargo.toml"),
+            "[package]\nname = \"my_app\"\n",
+        )
+        .unwrap();
+        fs::write(
+            root.path().join("src/jobs.rs"),
+            "use peninsular::JobRegistry;\n\nfn register_all(_registry: &mut JobRegistry) {}\n",
+        )
+        .unwrap();
+
+        job(root.path(), "SendEmail").unwrap();
+
+        let source = fs::read_to_string(root.path().join("src/jobs/send_email.rs")).unwrap();
+        assert!(source.contains("pub struct SendEmail"));
+        assert!(source.contains("impl Perform for SendEmail"));
+        let index = fs::read_to_string(root.path().join("src/jobs.rs")).unwrap();
+        assert!(index.contains("pub mod send_email;"));
+        assert!(index.contains("registry.register::<SendEmail>();"));
+        let test = fs::read_to_string(root.path().join("tests/jobs/send_email_test.rs")).unwrap();
+        assert!(test.contains("use my_app::jobs::send_email::SendEmail;"));
+    }
+
+    #[test]
+    fn job_reports_missing_or_unbalanced_registry_function() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("src")).unwrap();
+        fs::write(
+            root.path().join("Cargo.toml"),
+            "[package]\nname = \"my_app\"\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("src/jobs.rs"), "fn other() {}\n").unwrap();
+
+        let missing = job(root.path(), "SendEmail").unwrap_err();
+        assert!(missing.to_string().contains("missing the register_all"));
+
+        fs::write(
+            root.path().join("src/jobs.rs"),
+            "fn register_all(_registry: &mut JobRegistry) {\n",
+        )
+        .unwrap();
+        let unbalanced = job(root.path(), "OtherJob").unwrap_err();
+        assert!(unbalanced.to_string().contains("unbalanced braces"));
     }
 }

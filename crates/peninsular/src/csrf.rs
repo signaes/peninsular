@@ -321,4 +321,29 @@ mod tests {
         assert!(verify(&session, &token));
         assert!(!verify(&session, "wrong"));
     }
+
+    #[test]
+    fn custom_config_accessors_and_same_site_values() {
+        let config = CsrfConfig {
+            session_key: "_custom".to_string(),
+            cookie_name: "custom_cookie".to_string(),
+            double_submit_cookie: true,
+            same_site: SameSite::Lax,
+        };
+        let csrf = Csrf::with_config(config.clone());
+        let session = Session::default();
+
+        assert_eq!(csrf.config(), &config);
+        assert_eq!(csrf.cookie_name(), "custom_cookie");
+        assert_eq!(csrf.session_key(), "_custom");
+        assert_eq!(SameSite::Lax.as_str(), "Lax");
+        assert_eq!(SameSite::None.as_str(), "None");
+        assert!(csrf.cookie_attributes(true).contains("Secure"));
+        assert!(!csrf.verify_double_submit(Some(""), Some(""), &Method::POST));
+        assert!(csrf.verify_double_submit(Some("abc"), Some("abc"), &Method::POST));
+
+        let token = csrf.token(&session);
+        assert!(csrf.verify(&session, &token, &Method::POST));
+        assert_eq!(session.get("_custom"), Some(token));
+    }
 }
