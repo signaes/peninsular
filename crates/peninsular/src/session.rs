@@ -141,6 +141,7 @@ pub async fn session_layer(
         let mut cookie = TowerCookie::new(SESSION_COOKIE, signed);
         cookie.set_same_site(tower_cookies::cookie::SameSite::Lax);
         cookie.set_http_only(true);
+        cookie.set_secure(state.config.secure_cookies);
         cookie.set_path("/");
         cookies.add(cookie);
     }

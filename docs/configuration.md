@@ -24,6 +24,7 @@ default_layout = "application"
 [sessions]
 secret_key = "change-me-in-production"
 cookie_name = "peninsular_session"
+secure_cookies = true
 ```
 
 ## Environment-specific overrides
@@ -60,6 +61,7 @@ These environment variables override config file values:
 | `PENINSULAR_BIND` | `server.bind` |
 | `PENINSULAR_SECRET_KEY` | `sessions.secret_key` |
 | `PENINSULAR_COOKIE_NAME` | `sessions.cookie_name` |
+| `PENINSULAR_SECURE_COOKIES` | `sessions.secure_cookies` |
 | `PENINSULAR_DEFAULT_PER_PAGE` | `application.default_per_page` |
 | `PENINSULAR_DEFAULT_LOCALE` | `i18n.default_locale` |
 

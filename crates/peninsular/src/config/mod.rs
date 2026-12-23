@@ -76,6 +76,9 @@ pub struct Config {
     /// Session cookie name.
     pub cookie_name: String,
 
+    /// Whether to mark the session cookie as `Secure` (HTTPS only).
+    pub secure_cookies: bool,
+
     /// Default number of records per page when paginating results.
     pub default_per_page: u32,
 
@@ -169,6 +172,54 @@ mod tests {
         assert!(!config.secret_key.is_empty());
         assert_eq!(config.default_per_page, 25);
         assert_eq!(config.default_locale, "en");
+        assert!(!config.secure_cookies);
+    }
+
+    #[test]
+    #[serial]
+    fn secure_cookies_default_to_production_and_can_be_overridden() {
+        let production = tempfile::tempdir().unwrap();
+        write(
+            production.path(),
+            "Peninsular.toml",
+            r#"
+[application]
+env = "production"
+"#,
+        );
+        assert!(Config::load_from(production.path()).unwrap().secure_cookies);
+
+        let development = tempfile::tempdir().unwrap();
+        write(
+            development.path(),
+            "Peninsular.toml",
+            r#"
+[application]
+env = "development"
+
+[sessions]
+secure_cookies = true
+"#,
+        );
+        assert!(
+            Config::load_from(development.path())
+                .unwrap()
+                .secure_cookies
+        );
+
+        let disabled = tempfile::tempdir().unwrap();
+        write(
+            disabled.path(),
+            "Peninsular.toml",
+            r#"
+[application]
+env = "production"
+
+[sessions]
+secure_cookies = false
+"#,
+        );
+        assert!(!Config::load_from(disabled.path()).unwrap().secure_cookies);
     }
 
     #[test]

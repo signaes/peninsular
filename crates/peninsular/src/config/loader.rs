@@ -118,6 +118,9 @@ pub(crate) fn apply_defaults(file: ConfigFile, env: Environment, root: &Path) ->
         cookie_name: sessions
             .cookie_name
             .unwrap_or_else(|| "peninsular_session".to_string()),
+        secure_cookies: sessions
+            .secure_cookies
+            .unwrap_or(env == Environment::Production),
         default_per_page: app.default_per_page.unwrap_or(25).max(1),
         default_locale: i18n
             .default_locale
@@ -168,6 +171,15 @@ pub(crate) fn apply_env_overrides(config: &mut Config) -> Result<(), ConfigError
 
     if let Ok(name) = std::env::var("PENINSULAR_COOKIE_NAME") {
         config.cookie_name = name;
+    }
+
+    if let Ok(value) = std::env::var("PENINSULAR_SECURE_COOKIES") {
+        config.secure_cookies = value
+            .parse::<bool>()
+            .map_err(|_| ConfigError::InvalidEnvVar {
+                name: "PENINSULAR_SECURE_COOKIES",
+                value,
+            })?;
     }
 
     if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE") {

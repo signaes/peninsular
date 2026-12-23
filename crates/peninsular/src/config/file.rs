@@ -43,6 +43,7 @@ pub(crate) struct ViewsConfig {
 pub(crate) struct SessionsConfig {
     pub(crate) secret_key: Option<String>,
     pub(crate) cookie_name: Option<String>,
+    pub(crate) secure_cookies: Option<bool>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
