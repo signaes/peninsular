@@ -162,12 +162,25 @@ where
     U: PasswordResetUser,
     S: ResetTokenStore,
 {
+    request_reset_at::<U, S>(db, store, email, Utc::now()).await
+}
+
+async fn request_reset_at<U, S>(
+    db: &Database,
+    store: &S,
+    email: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<ResetToken>, DbError>
+where
+    U: PasswordResetUser,
+    S: ResetTokenStore,
+{
     let Some(user) = U::find_by_email(db, email).await? else {
         return Ok(None);
     };
 
     let token = ResetToken::generate();
-    let expires_at = Utc::now() + Duration::minutes(DEFAULT_RESET_TOKEN_TTL_MINUTES);
+    let expires_at = now + Duration::minutes(DEFAULT_RESET_TOKEN_TTL_MINUTES);
 
     store
         .create(db, &user.id().to_string(), &token.hash(), expires_at)
@@ -191,12 +204,26 @@ where
     U: PasswordResetUser,
     S: ResetTokenStore,
 {
+    reset_password_at::<U, S>(db, store, token, password_hash, Utc::now()).await
+}
+
+async fn reset_password_at<U, S>(
+    db: &Database,
+    store: &S,
+    token: &str,
+    password_hash: &str,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError>
+where
+    U: PasswordResetUser,
+    S: ResetTokenStore,
+{
     let token_hash = hash_token(token);
     let Some(record) = store.find_by_token_hash(db, &token_hash).await? else {
         return Ok(false);
     };
 
-    if record.used_at.is_some() || record.expires_at < Utc::now() {
+    if record.used_at.is_some() || record.expires_at < now {
         return Ok(false);
     }
 
@@ -501,6 +528,69 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(user.password_hash, "new-hash");
+    }
+
+    #[tokio::test]
+    async fn reset_password_fails_for_expired_token() {
+        let db = setup_db().await;
+        let store = SqlxResetTokenStore;
+        let issued_at = Utc::now();
+
+        let token = request_reset_at::<TestUser, _>(&db, &store, "ada@example.com", issued_at)
+            .await
+            .unwrap()
+            .unwrap();
+        let expired_at = issued_at + Duration::minutes(DEFAULT_RESET_TOKEN_TTL_MINUTES + 1);
+
+        let success =
+            reset_password_at::<TestUser, _>(&db, &store, token.as_str(), "new-hash", expired_at)
+                .await
+                .unwrap();
+
+        assert!(!success);
+    }
+
+    #[tokio::test]
+    async fn reset_password_fails_for_unknown_token_and_invalid_user_id() {
+        let db = setup_db().await;
+        let store = SqlxResetTokenStore;
+
+        assert!(
+            !reset_password::<TestUser, _>(&db, &store, "missing-token", "new-hash")
+                .await
+                .unwrap()
+        );
+
+        let token = ResetToken::generate();
+        let expires_at = Utc::now() + Duration::minutes(10);
+        store
+            .create(&db, "not-a-user-id", &token.hash(), expires_at)
+            .await
+            .unwrap();
+
+        assert!(
+            !reset_password::<TestUser, _>(&db, &store, token.as_str(), "new-hash")
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn reset_password_fails_when_user_no_longer_exists() {
+        let db = setup_db().await;
+        let store = SqlxResetTokenStore;
+        let token = ResetToken::generate();
+        let expires_at = Utc::now() + Duration::minutes(10);
+        store
+            .create(&db, "999", &token.hash(), expires_at)
+            .await
+            .unwrap();
+
+        assert!(
+            !reset_password::<TestUser, _>(&db, &store, token.as_str(), "new-hash")
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]
