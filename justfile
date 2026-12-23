@@ -2,10 +2,7 @@
 
 # Run all continuous-integration checks.
 check:
-    cargo fmt --all --check
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
-    cargo doc --workspace --no-deps
+    ./scripts/check.sh
 
 # Run the test suite.
 test:

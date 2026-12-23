@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+// Unit tests assert outcomes with unwrap; production code must handle errors.
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 // Allow the proc macros to refer to this crate as `peninsular` from within
 // the crate itself.

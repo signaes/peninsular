@@ -91,7 +91,7 @@ pub async fn create_handler(
         .map_err(Error::Database)?;
 
     if let Some(token) = token
-        && let Err(response) = deliver_reset_email(&session, &form.email, &token).await
+        && let Some(response) = deliver_reset_email(&session, &form.email, &token).await
     {
         return Ok(response);
     }
@@ -105,7 +105,7 @@ async fn deliver_reset_email(
     session: &peninsular::Session,
     recipient: &str,
     token: &peninsular::auth::ResetToken,
-) -> Result<(), Response> {
+) -> Option<Response> {
     let email =
         Email::new(recipient, "noreply@example.com", "Reset your password").with_body(format!(
             "Click the link to reset your password: /password_resets/edit?token={}",
@@ -116,10 +116,10 @@ async fn deliver_reset_email(
     if let Err(err) = sender.send(email).await {
         tracing::error!("failed to send password reset email: {err}");
         session.flash("Unable to send reset email. Please try again later.");
-        return Err(Redirect::to("/password_resets/new?error=email").into_response());
+        return Some(Redirect::to("/password_resets/new?error=email").into_response());
     }
 
-    Ok(())
+    None
 }
 
 pub async fn edit_handler(

@@ -8,19 +8,19 @@ use hello::controllers::posts::PostsController;
 use hello::views;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt::init();
 
-    let config = Config::load().expect("failed to load configuration");
-    let view = views::view().expect("failed to load views");
+    let config = Config::load()?;
+    let view = views::view()?;
     let app = Application::new_with_view(config, view)
-        .await
-        .expect("failed to create application")
+        .await?
         .resource::<PostsController>()
         .route("/password_resets/new", get(password_resets::new_handler))
         .route("/password_resets", post(password_resets::create_handler))
         .route("/password_resets/edit", get(password_resets::edit_handler))
         .route("/password_resets", put(password_resets::update_handler));
 
-    app.run().await.expect("server failed");
+    app.run().await?;
+    Ok(())
 }

@@ -50,16 +50,15 @@ use peninsular::{{Application, Config}};
 use {crate_name}::views;
 
 #[tokio::main]
-async fn main() {{
+async fn main() -> Result<(), Box<dyn std::error::Error>> {{
     tracing_subscriber::fmt::init();
 
-    let config = Config::load().expect("failed to load configuration");
-    let view = views::view().expect("failed to load views");
-    let app = Application::new_with_view(config, view)
-        .await
-        .expect("failed to create application");
+    let config = Config::load()?;
+    let view = views::view()?;
+    let app = Application::new_with_view(config, view).await?;
 
-    app.run().await.expect("server failed");
+    app.run().await?;
+    Ok(())
 }}
 "#
     )
@@ -121,18 +120,16 @@ use peninsular::{{Config, Database, WorkerPool}};
 use {crate_name}::jobs;
 
 #[tokio::main]
-async fn main() {{
+async fn main() -> Result<(), Box<dyn std::error::Error>> {{
     tracing_subscriber::fmt::init();
 
-    let config = Config::load().expect("failed to load configuration");
-    let db = Database::connect(&config.jobs_database_url)
-        .await
-        .expect("failed to connect to jobs database");
+    let config = Config::load()?;
+    let db = Database::connect(&config.jobs_database_url).await?;
 
     WorkerPool::new(db, jobs::registry(), config.jobs)
         .run()
-        .await
-        .expect("worker pool failed");
+        .await?;
+    Ok(())
 }}
 "#
     )

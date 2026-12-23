@@ -71,11 +71,15 @@ fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<
         .join("peninsular")
         .canonicalize()
         .context("failed to locate peninsular crate")?;
+    let workspace_root = peninsular_path
+        .parent()
+        .and_then(|path| path.parent())
+        .context("peninsular crate is not inside a workspace")?;
 
     let files: [(&str, String); 18] = [
         (
             "Cargo.toml",
-            cargo_toml(name, &peninsular_path, project_root),
+            cargo_toml(name, &peninsular_path, workspace_root, project_root),
         ),
         ("Peninsular.toml", peninsular_toml(name)),
         ("src/main.rs", main_rs(name)),
@@ -151,18 +155,15 @@ fn write_file(root: &Path, relative: &str, content: &str) -> Result<()> {
     Ok(())
 }
 
-fn cargo_toml(name: &str, peninsular_path: &Path, project_root: &Path) -> String {
-    let peninsular_workspace = peninsular_path
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("peninsular path should be <workspace>/crates/peninsular");
-
-    let mrk = relative_path(project_root, &peninsular_workspace.join("../mrk"));
-    let mrk_components = relative_path(
-        project_root,
-        &peninsular_workspace.join("../mrk-components"),
-    );
-    let mrk_css = relative_path(project_root, &peninsular_workspace.join("../mrk-css"));
+fn cargo_toml(
+    name: &str,
+    peninsular_path: &Path,
+    workspace_root: &Path,
+    project_root: &Path,
+) -> String {
+    let mrk = relative_path(project_root, &workspace_root.join("../mrk"));
+    let mrk_components = relative_path(project_root, &workspace_root.join("../mrk-components"));
+    let mrk_css = relative_path(project_root, &workspace_root.join("../mrk-css"));
 
     format!(
         r#"[package]

@@ -1,5 +1,9 @@
 //! Proc macros for the `peninsular` web framework.
 
+#![forbid(unsafe_code)]
+// Unit tests assert outcomes with unwrap; production code must handle errors.
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
+
 mod embed_views;
 mod job;
 
