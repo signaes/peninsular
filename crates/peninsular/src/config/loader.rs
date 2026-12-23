@@ -149,7 +149,7 @@ fn resolve_path(root: &Path, path: &Path) -> PathBuf {
     }
 }
 
-pub(crate) fn apply_env_overrides(config: &mut Config) {
+pub(crate) fn apply_env_overrides(config: &mut Config) -> Result<(), ConfigError> {
     if let Ok(url) = std::env::var("PENINSULAR_DATABASE_URL") {
         config.database_url = url;
     }
@@ -170,9 +170,17 @@ pub(crate) fn apply_env_overrides(config: &mut Config) {
         config.cookie_name = name;
     }
 
-    if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE")
-        && let Some(per_page) = value.parse::<u32>().ok().filter(|n| *n > 0)
-    {
+    if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE") {
+        let per_page = value
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| ConfigError::InvalidEnvVar {
+                name: "PENINSULAR_DEFAULT_PER_PAGE",
+                value: value.clone(),
+            })?;
         config.default_per_page = per_page;
     }
+
+    Ok(())
 }

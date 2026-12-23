@@ -96,13 +96,24 @@ pub enum ConfigError {
     /// TOML parse error.
     #[error("toml parse error: {0}")]
     Toml(#[from] toml::de::Error),
+
+    /// An environment override has an invalid value.
+    #[error("invalid value for {name}: {value:?}")]
+    InvalidEnvVar {
+        /// Environment variable name.
+        name: &'static str,
+
+        /// Rejected value.
+        value: String,
+    },
 }
 
 impl Config {
     /// Load configuration from `Peninsular.toml` in the current directory,
     /// applying environment-specific overrides and `.env` variables.
     pub fn load() -> Result<Self, ConfigError> {
-        Self::load_from(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+        let root = std::env::current_dir()?;
+        Self::load_from(root)
     }
 
     /// Load configuration from the given root directory.
@@ -118,7 +129,7 @@ impl Config {
 
         let merged = loader::merge_configs(file, override_file);
         let mut config = loader::apply_defaults(merged, env, root);
-        loader::apply_env_overrides(&mut config);
+        loader::apply_env_overrides(&mut config)?;
 
         Ok(config)
     }
@@ -326,6 +337,24 @@ default_locale = "pt-BR"
 
         let config = Config::load_from(root.path()).unwrap();
         assert_eq!(config.default_locale, "pt-BR");
+    }
+
+    #[test]
+    #[serial]
+    fn load_rejects_invalid_default_per_page_override() {
+        let root = tempfile::tempdir().unwrap();
+
+        temp_env::with_var("PENINSULAR_DEFAULT_PER_PAGE", Some("0"), || {
+            let err = Config::load_from(root.path()).unwrap_err();
+
+            assert!(matches!(
+                err,
+                ConfigError::InvalidEnvVar {
+                    name: "PENINSULAR_DEFAULT_PER_PAGE",
+                    ..
+                }
+            ));
+        });
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::task::JoinSet;
 
 use crate::db::Database;
+use crate::jobs::config::retry_delay;
 use crate::jobs::record::{self, JobRecord};
 use crate::jobs::{JobError, JobRegistry, QueueConfig};
 
@@ -146,13 +147,4 @@ impl WorkerPool {
 
         Ok(())
     }
-}
-
-fn retry_delay(delays: &[Duration], attempt: usize) -> Duration {
-    if attempt == 0 || delays.is_empty() {
-        return Duration::ZERO;
-    }
-
-    let index = (attempt - 1).min(delays.len() - 1);
-    delays[index]
 }

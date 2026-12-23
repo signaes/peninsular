@@ -111,9 +111,6 @@ pub async fn drain_once(
     Ok(processed)
 }
 
-/// Convenience helper to run a worker pool for a single job until it completes.
-///
-/// This is intended for tests; production workers should use [`WorkerPool::run`].
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;

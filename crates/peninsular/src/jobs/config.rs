@@ -24,13 +24,17 @@ impl QueueConfig {
     /// `attempt` is 1-based. If no delay is configured for the attempt,
     /// the last configured delay is used.
     pub fn retry_delay(&self, attempt: usize) -> Duration {
-        if attempt == 0 || self.retry_delays.is_empty() {
-            return Duration::ZERO;
-        }
-
-        let index = (attempt - 1).min(self.retry_delays.len() - 1);
-        self.retry_delays[index]
+        retry_delay(&self.retry_delays, attempt)
     }
+}
+
+pub(crate) fn retry_delay(delays: &[Duration], attempt: usize) -> Duration {
+    if attempt == 0 || delays.is_empty() {
+        return Duration::ZERO;
+    }
+
+    let index = (attempt - 1).min(delays.len() - 1);
+    delays[index]
 }
 
 impl Default for QueueConfig {
