@@ -70,7 +70,6 @@ impl<'db, T: SqlxModel> SqlxRepository<'db, T> {
     }
 }
 
-#[allow(async_fn_in_trait)]
 impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError> {
         let Database::Sqlite(pool) = self.db else {

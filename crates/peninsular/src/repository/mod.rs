@@ -20,31 +20,36 @@ use crate::db::DbError;
 ///
 /// Controllers interact with the database through this trait rather than
 /// calling model methods directly.
-#[allow(async_fn_in_trait)]
 pub trait Repository<T: Model>: Send + Sync {
     /// Find a record by its primary key.
-    async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError>;
+    fn find_by_id(&mut self, id: T::Id) -> impl Future<Output = Result<Option<T>, DbError>> + Send;
 
     /// Return a paginated list of records matching the given [`Query`].
     ///
     /// Use [`Query::all`] to return every record without a `LIMIT` clause, or
     /// [`Query::paginated`] to request a single page.
-    async fn find_all(&mut self, query: Query) -> Result<Paginated<Vec<T>>, DbError>;
+    fn find_all(
+        &mut self,
+        query: Query,
+    ) -> impl Future<Output = Result<Paginated<Vec<T>>, DbError>> + Send;
 
     /// Insert a new record, updating the model's generated primary key.
-    async fn insert(&mut self, model: &mut T) -> Result<(), DbError>;
+    fn insert(&mut self, model: &mut T) -> impl Future<Output = Result<(), DbError>> + Send;
 
     /// Update an existing record by primary key.
-    async fn update(&mut self, model: &T) -> Result<(), DbError>;
+    fn update(&mut self, model: &T) -> impl Future<Output = Result<(), DbError>> + Send;
 
     /// Delete a record by primary key.
-    async fn delete(&mut self, model: &T) -> Result<(), DbError>;
+    fn delete(&mut self, model: &T) -> impl Future<Output = Result<(), DbError>> + Send;
 
     /// Return the total number of records in the table.
-    async fn count(&mut self) -> Result<i64, DbError>;
+    fn count(&mut self) -> impl Future<Output = Result<i64, DbError>> + Send;
 
     /// Return the total number of records matching the given [`Query`].
-    async fn count_with_query(&mut self, query: &Query) -> Result<i64, DbError>;
+    fn count_with_query(
+        &mut self,
+        query: &Query,
+    ) -> impl Future<Output = Result<i64, DbError>> + Send;
 }
 
 /// A paginated collection of items.
