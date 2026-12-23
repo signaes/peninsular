@@ -23,39 +23,7 @@ pub fn run(name: &str) -> Result<()> {
     fs::create_dir_all(&project_root)
         .with_context(|| format!("failed to create {}", project_root.display()))?;
 
-    let peninsular_path = Path::new(PENINSULAR_PATH)
-        .join("..")
-        .join("peninsular")
-        .canonicalize()
-        .context("failed to locate peninsular crate")?;
-
-    write_file(
-        &project_root,
-        "Cargo.toml",
-        &cargo_toml(name, &peninsular_path, &project_root),
-    )?;
-    write_file(&project_root, "Peninsular.toml", &peninsular_toml(name))?;
-    write_file(&project_root, ".gitignore", gitignore())?;
-    write_file(&project_root, "src/main.rs", &main_rs(name))?;
-    write_file(&project_root, "src/lib.rs", lib_rs())?;
-    write_file(&project_root, "src/controllers.rs", controllers_rs())?;
-    write_file(&project_root, "src/models.rs", models_rs())?;
-    write_file(&project_root, "src/views.rs", views_rs())?;
-    write_file(&project_root, "src/jobs.rs", jobs_rs())?;
-    write_file(&project_root, "src/bin/jobs.rs", &bin_jobs_rs(name))?;
-    write_file(&project_root, "app/views/insular.json", insular_json())?;
-    write_file(
-        &project_root,
-        "app/views/layouts/application.html",
-        layout_html(),
-    )?;
-    write_file(&project_root, "app/views/pages/index.html", index_html())?;
-    write_file(&project_root, "migrations/sqlite/.gitkeep", "")?;
-    write_file(&project_root, "migrations/postgres/.gitkeep", "")?;
-    write_file(&project_root, "tests/controllers/.gitkeep", "")?;
-    write_file(&project_root, "tests/jobs/.gitkeep", "")?;
-    write_file(&project_root, "tests/models/.gitkeep", "")?;
-    write_file(&project_root, "tests/integration/.gitkeep", "")?;
+    scaffold(&project_root, name, false)?;
 
     tracing::info!(
         "created {}. Run `cd {} && cargo run` to start.",
@@ -63,6 +31,110 @@ pub fn run(name: &str) -> Result<()> {
         name
     );
 
+    Ok(())
+}
+
+/// Convert an existing insular site repository in place.
+pub fn convert(root: &Path, name: Option<&str>) -> Result<()> {
+    if !root.join("insular.json").is_file() {
+        anyhow::bail!(
+            "`{}` does not look like an insular repository (insular.json not found)",
+            root.display()
+        );
+    }
+    if root.join("Peninsular.toml").exists() {
+        anyhow::bail!(
+            "`{}` is already a Peninsular app (Peninsular.toml exists)",
+            root.display()
+        );
+    }
+
+    let name = match name {
+        Some(name) => name.to_string(),
+        None => root
+            .file_name()
+            .and_then(|part| part.to_str())
+            .filter(|part| !part.is_empty())
+            .context("cannot derive application name from directory; pass --name")?
+            .to_string(),
+    };
+
+    scaffold(root, &name, true)?;
+
+    tracing::info!("converted {} into Peninsular app `{name}`.", root.display());
+    Ok(())
+}
+
+fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<()> {
+    let peninsular_path = Path::new(PENINSULAR_PATH)
+        .join("..")
+        .join("peninsular")
+        .canonicalize()
+        .context("failed to locate peninsular crate")?;
+
+    let files: [(&str, String); 18] = [
+        (
+            "Cargo.toml",
+            cargo_toml(name, &peninsular_path, project_root),
+        ),
+        ("Peninsular.toml", peninsular_toml(name)),
+        ("src/main.rs", main_rs(name)),
+        ("src/lib.rs", lib_rs().to_string()),
+        ("src/controllers.rs", controllers_rs().to_string()),
+        ("src/models.rs", models_rs().to_string()),
+        ("src/views.rs", views_rs().to_string()),
+        ("src/jobs.rs", jobs_rs().to_string()),
+        ("src/bin/jobs.rs", bin_jobs_rs(name)),
+        ("app/views/insular.json", insular_json().to_string()),
+        (
+            "app/views/layouts/application.html",
+            layout_html().to_string(),
+        ),
+        ("app/views/pages/index.html", index_html().to_string()),
+        ("migrations/sqlite/.gitkeep", String::new()),
+        ("migrations/postgres/.gitkeep", String::new()),
+        ("tests/controllers/.gitkeep", String::new()),
+        ("tests/jobs/.gitkeep", String::new()),
+        ("tests/models/.gitkeep", String::new()),
+        ("tests/integration/.gitkeep", String::new()),
+    ];
+
+    if preserve_existing {
+        merge_gitignore(project_root)?;
+    } else {
+        write_file(project_root, ".gitignore", gitignore())?;
+    }
+
+    for (relative, content) in files {
+        let path = project_root.join(relative);
+        if preserve_existing && path.exists() {
+            tracing::info!("keeping existing {}", path.display());
+            continue;
+        }
+        write_file(project_root, relative, &content)?;
+    }
+
+    Ok(())
+}
+
+fn merge_gitignore(project_root: &Path) -> Result<()> {
+    let path = project_root.join(".gitignore");
+    let existing = if path.exists() {
+        fs::read_to_string(&path).with_context(|| format!("failed to read {}", path.display()))?
+    } else {
+        String::new()
+    };
+    let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
+    for entry in gitignore().lines() {
+        if !lines.iter().any(|line| line == entry) {
+            lines.push(entry.to_string());
+        }
+    }
+    let mut content = lines.join("\n");
+    if !content.ends_with('\n') {
+        content.push('\n');
+    }
+    fs::write(&path, content).with_context(|| format!("failed to write {}", path.display()))?;
     Ok(())
 }
 
@@ -97,6 +169,7 @@ fn cargo_toml(name: &str, peninsular_path: &Path, project_root: &Path) -> String
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
+default-run = "{name}"
 
 [dependencies]
 peninsular = {{ path = "{}" }}
@@ -170,5 +243,47 @@ mod tests {
         assert!(project.join("tests/jobs/.gitkeep").exists());
         assert!(project.join("tests/models/.gitkeep").exists());
         assert!(project.join("tests/integration/.gitkeep").exists());
+    }
+
+    #[test]
+    fn convert_scaffolds_existing_insular_repo() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("insular.json"), "{}").unwrap();
+        fs::create_dir_all(root.path().join("dist")).unwrap();
+        fs::write(root.path().join("dist/index.html"), "site").unwrap();
+        fs::write(root.path().join(".gitignore"), "dist/\n").unwrap();
+
+        convert(root.path(), Some("arabe")).unwrap();
+
+        assert!(root.path().join("Cargo.toml").exists());
+        assert!(root.path().join("Peninsular.toml").exists());
+        assert!(root.path().join("src/main.rs").exists());
+        assert!(root.path().join("app/views/pages/index.html").exists());
+        assert_eq!(
+            fs::read_to_string(root.path().join("dist/index.html")).unwrap(),
+            "site"
+        );
+        let gitignore = fs::read_to_string(root.path().join(".gitignore")).unwrap();
+        assert!(gitignore.starts_with("dist/\n"));
+        assert!(gitignore.contains("/target\n"));
+    }
+
+    #[test]
+    fn convert_rejects_non_insular_directory() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(convert(root.path(), Some("x")).is_err());
+        assert!(!root.path().join("Cargo.toml").exists());
+    }
+
+    #[test]
+    fn convert_refuses_existing_peninsular_app() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("insular.json"), "{}").unwrap();
+        fs::write(root.path().join("Peninsular.toml"), "existing").unwrap();
+        assert!(convert(root.path(), Some("x")).is_err());
+        assert_eq!(
+            fs::read_to_string(root.path().join("Peninsular.toml")).unwrap(),
+            "existing"
+        );
     }
 }

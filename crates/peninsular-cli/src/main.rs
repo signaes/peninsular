@@ -18,6 +18,13 @@ enum Cli {
         name: String,
     },
 
+    /// Convert an existing insular site repository into a Peninsular app.
+    Convert {
+        /// Application name (defaults to the current directory name).
+        #[arg(long)]
+        name: Option<String>,
+    },
+
     /// Run the development server.
     Serve,
 
@@ -105,6 +112,7 @@ async fn main() -> anyhow::Result<()> {
 
     match cli {
         Cli::New { name } => new::run(&name)?,
+        Cli::Convert { name } => new::convert(&root, name.as_deref())?,
         Cli::Serve => {
             tracing::info!(
                 "M0 note: `peninsular serve` runs migrations only. Start the server with `cargo run`."

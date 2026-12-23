@@ -55,6 +55,7 @@ Open `http://127.0.0.1:3000` in your browser.
 ## The CLI commands
 
 - `peninsular new <name>` — scaffold a new application.
+- `peninsular convert [--name <name>]` — convert an existing insular site repository into a Peninsular application in place.
 - `peninsular serve` — run pending migrations and start the dev server.
 - `peninsular migrate` — apply pending migrations.
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
