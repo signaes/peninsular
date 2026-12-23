@@ -93,17 +93,17 @@ pub fn next_migration_prefix(root: &Path) -> Result<String> {
     let mut max = 0u32;
     let dir = root.join("migrations/sqlite");
 
-    if dir.exists() {
-        for entry in
-            fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
-        {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
+    if !dir.exists() {
+        return Ok(format!("{:03}", max + 1));
+    }
 
-            if let Some(prefix) = name.split('_').next().and_then(|s| s.parse::<u32>().ok()) {
-                max = max.max(prefix);
-            }
+    for entry in fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+
+        if let Some(prefix) = name.split('_').next().and_then(|s| s.parse::<u32>().ok()) {
+            max = max.max(prefix);
         }
     }
 

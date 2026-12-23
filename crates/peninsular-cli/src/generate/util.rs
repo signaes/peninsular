@@ -49,19 +49,22 @@ pub fn crate_name(root: &Path) -> Result<String> {
 
     for line in contents.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("name") {
-            let rest = rest.trim_start();
-            if let Some(value) = rest.strip_prefix('=') {
-                let name = value
-                    .trim()
-                    .trim_matches('"')
-                    .trim_matches('\'')
-                    .to_string();
+        let Some((key, value)) = trimmed.split_once('=') else {
+            continue;
+        };
 
-                if !name.is_empty() {
-                    return Ok(name);
-                }
-            }
+        if key.trim() != "name" {
+            continue;
+        }
+
+        let name = value
+            .trim()
+            .trim_matches('"')
+            .trim_matches('\'')
+            .to_string();
+
+        if !name.is_empty() {
+            return Ok(name);
         }
     }
 
@@ -73,14 +76,16 @@ pub fn to_snake_case(name: &str) -> String {
     let mut result = String::new();
 
     for (i, ch) in name.chars().enumerate() {
-        if ch.is_uppercase() {
-            if i > 0 {
-                result.push('_');
-            }
-            result.extend(ch.to_lowercase());
-        } else {
+        if !ch.is_uppercase() {
             result.push(ch);
+            continue;
         }
+
+        if i > 0 {
+            result.push('_');
+        }
+
+        result.extend(ch.to_lowercase());
     }
 
     result
@@ -108,23 +113,91 @@ pub fn to_pascal_case(name: &str) -> String {
 /// Naively pluralize a lowercase English word.
 pub fn pluralize(word: &str) -> String {
     if word.ends_with('s') {
-        word.to_string()
-    } else if word.ends_with('y')
-        && word.len() > 1
-        && !word.chars().nth(word.len() - 2).unwrap().is_vocalic()
-    {
-        format!("{}ies", &word[..word.len() - 1])
-    } else {
-        format!("{word}s")
+        return word.to_string();
     }
+
+    if ends_with_consonant_y(word) {
+        return format!("{}ies", &word[..word.len() - 1]);
+    }
+
+    format!("{word}s")
 }
 
-trait CharExt {
-    fn is_vocalic(&self) -> bool;
+fn ends_with_consonant_y(word: &str) -> bool {
+    if !word.ends_with('y') {
+        return false;
+    }
+
+    let Some(previous) = word.chars().rev().nth(1) else {
+        return false;
+    };
+
+    !is_vowel(previous)
 }
 
-impl CharExt for char {
-    fn is_vocalic(&self) -> bool {
-        matches!(self.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u')
+fn is_vowel(ch: char) -> bool {
+    matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pluralize_handles_ascii_and_unicode_words() {
+        let cases = [
+            ("post", "posts"),
+            ("category", "categories"),
+            ("day", "days"),
+            ("posts", "posts"),
+            ("y", "ys"),
+            ("ééy", "ééies"),
+        ];
+
+        for (word, expected) in cases {
+            assert_eq!(pluralize(word), expected, "word {word:?}");
+        }
+    }
+
+    #[test]
+    fn case_helpers_convert_identifiers() {
+        let cases = [
+            ("BlogPost", "blog_post"),
+            ("post", "post"),
+            ("HTMLPage", "h_t_m_l_page"),
+        ];
+
+        for (input, expected) in cases {
+            assert_eq!(to_snake_case(input), expected, "input {input:?}");
+        }
+
+        assert_eq!(to_pascal_case("blog_post"), "BlogPost");
+        assert_eq!(to_pascal_case("blog-post"), "BlogPost");
+    }
+
+    #[test]
+    fn crate_name_reads_only_the_package_name_key() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("Cargo.toml"),
+            "[package]\nname = \"my_app\"\n\n[dependencies]\nname = \"wrong\"\n",
+        )
+        .unwrap();
+
+        assert_eq!(crate_name(root.path()).unwrap(), "my_app");
+    }
+
+    #[test]
+    fn crate_name_ignores_comments_and_missing_name() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("Cargo.toml"),
+            "# name = \"comment\"\n[package]\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+
+        let err = crate_name(root.path()).unwrap_err();
+
+        assert!(err.to_string().contains("could not find package name"));
     }
 }
