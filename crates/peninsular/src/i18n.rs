@@ -6,7 +6,7 @@
 //! translation key itself, so controllers can safely call `ctx.i18n().t("...")`
 //! even before translations are written.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Errors that can occur while loading translations.
@@ -26,7 +26,7 @@ pub enum I18nError {
 pub struct I18n {
     default_locale: String,
     locales_root: PathBuf,
-    catalogs: HashMap<String, Catalog>,
+    catalogs: BTreeMap<String, Catalog>,
 }
 
 impl I18n {
@@ -38,7 +38,7 @@ impl I18n {
         Self {
             default_locale: default_locale.into(),
             locales_root: PathBuf::new(),
-            catalogs: HashMap::new(),
+            catalogs: BTreeMap::new(),
         }
     }
 
@@ -63,11 +63,11 @@ impl I18n {
             return Ok(Self {
                 default_locale,
                 locales_root,
-                catalogs: HashMap::new(),
+                catalogs: BTreeMap::new(),
             });
         }
 
-        let mut catalogs = HashMap::new();
+        let mut catalogs = BTreeMap::new();
         for entry in std::fs::read_dir(&locales_root)? {
             let entry = entry?;
             let path = entry.path();
@@ -129,7 +129,7 @@ impl I18n {
 /// A single locale catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
-    messages: HashMap<String, String>,
+    messages: BTreeMap<String, String>,
 }
 
 impl Catalog {
@@ -144,8 +144,8 @@ impl Catalog {
     }
 }
 
-fn flatten_value(prefix: &str, value: &toml::Value) -> HashMap<String, String> {
-    let mut messages = HashMap::new();
+fn flatten_value(prefix: &str, value: &toml::Value) -> BTreeMap<String, String> {
+    let mut messages = BTreeMap::new();
 
     match value {
         toml::Value::String(text) => {
@@ -235,6 +235,24 @@ show.title = "User details"
         let i18n = I18n::load_with_locale(dir.path(), "pt").unwrap();
         assert_eq!(i18n.t("hello"), "Olá");
         assert_eq!(i18n.t_with_locale("en", "hello"), "Hello");
+    }
+
+    #[test]
+    fn catalog_keys_are_sorted() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("config/locales")).unwrap();
+        std::fs::write(
+            dir.path().join("config/locales/en.toml"),
+            r#"zebra = "Z"
+alpha = "A"
+middle = "M""#,
+        )
+        .unwrap();
+
+        let i18n = I18n::load(dir.path()).unwrap();
+        let keys: Vec<_> = i18n.catalog("en").unwrap().keys().collect();
+
+        assert_eq!(keys, vec!["alpha", "middle", "zebra"]);
     }
 
     #[test]

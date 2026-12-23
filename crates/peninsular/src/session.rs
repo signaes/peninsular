@@ -1,6 +1,6 @@
 //! Cookie-based sessions and flash messages.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 use axum::body::Body;
@@ -29,7 +29,7 @@ pub struct Session {
 
 #[derive(Debug, Default)]
 struct SessionInner {
-    data: HashMap<String, String>,
+    data: BTreeMap<String, String>,
     changed: bool,
 }
 
@@ -99,7 +99,7 @@ impl Session {
         let cookie = Cookie::new(SESSION_COOKIE, raw_value.to_string());
         jar.add(cookie);
         let verified = jar.signed(&key).get(SESSION_COOKIE)?;
-        let data: HashMap<String, String> = serde_json::from_str(verified.value()).ok()?;
+        let data: BTreeMap<String, String> = serde_json::from_str(verified.value()).ok()?;
         Some(Self {
             inner: Arc::new(RwLock::new(SessionInner {
                 data,
@@ -164,5 +164,22 @@ mod tests {
         let tampered = format!("{signed}-extra");
 
         assert!(Session::load("secret-key", &tampered).is_none());
+    }
+
+    #[test]
+    fn signing_is_deterministic_regardless_of_insertion_order() {
+        let first = Session::default();
+        first.set("user_id", "42".to_string());
+        first.set("auth_version", "3".to_string());
+
+        let second = Session::default();
+        second.set("auth_version", "3".to_string());
+        second.set("user_id", "42".to_string());
+
+        assert_eq!(
+            first.sign("secret-key"),
+            second.sign("secret-key"),
+            "same session data must produce byte-identical cookies"
+        );
     }
 }
