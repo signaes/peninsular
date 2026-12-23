@@ -90,24 +90,36 @@ pub async fn create_handler(
         .await
         .map_err(Error::Database)?;
 
-    if let Some(token) = token {
-        let email = Email::new(&form.email, "noreply@example.com", "Reset your password")
-            .with_body(format!(
-                "Click the link to reset your password: /password_resets/edit?token={}",
-                token.as_str()
-            ));
-
-        let sender = StdoutEmailSender::new();
-        if let Err(err) = sender.send(email).await {
-            tracing::error!("failed to send password reset email: {err}");
-            session.flash("Unable to send reset email. Please try again later.");
-            return Ok(Redirect::to("/password_resets/new?error=email").into_response());
-        }
+    if let Some(token) = token
+        && let Err(response) = deliver_reset_email(&session, &form.email, &token).await
+    {
+        return Ok(response);
     }
 
     // Always redirect with the same message so the endpoint does not leak
     // whether the email exists.
     Ok(Redirect::to("/password_resets/new?sent=true").into_response())
+}
+
+async fn deliver_reset_email(
+    session: &peninsular::Session,
+    recipient: &str,
+    token: &peninsular::auth::ResetToken,
+) -> Result<(), Response> {
+    let email =
+        Email::new(recipient, "noreply@example.com", "Reset your password").with_body(format!(
+            "Click the link to reset your password: /password_resets/edit?token={}",
+            token.as_str()
+        ));
+
+    let sender = StdoutEmailSender::new();
+    if let Err(err) = sender.send(email).await {
+        tracing::error!("failed to send password reset email: {err}");
+        session.flash("Unable to send reset email. Please try again later.");
+        return Err(Redirect::to("/password_resets/new?error=email").into_response());
+    }
+
+    Ok(())
 }
 
 pub async fn edit_handler(
