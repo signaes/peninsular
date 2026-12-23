@@ -146,7 +146,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a `POST` request with a JSON body.
@@ -162,7 +162,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a `POST` request with a URL-encoded form body.
@@ -181,7 +181,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a `PUT` request with a JSON body.
@@ -197,7 +197,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a `PUT` request with a URL-encoded form body.
@@ -216,7 +216,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a `DELETE` request.
@@ -228,7 +228,7 @@ impl TestApp {
             .map_err(|err| Error::Internal(format!("failed to build request: {err}")))?;
 
         let response = self.request(request).await?;
-        Ok(TestResponse::new(response).await)
+        TestResponse::new(response).await
     }
 
     /// Send a raw request to the application and return its response.
@@ -312,7 +312,7 @@ mod tests {
     #[tokio::test]
     async fn test_response_text_decodes_body() {
         let response = Response::builder().body(Body::from("hello")).unwrap();
-        let test_response = TestResponse::new(response).await;
+        let test_response = TestResponse::new(response).await.unwrap();
 
         assert_eq!(test_response.text(), "hello");
     }

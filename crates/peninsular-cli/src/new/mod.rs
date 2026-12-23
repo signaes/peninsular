@@ -14,6 +14,10 @@ const PENINSULAR_PATH: &str = env!("CARGO_MANIFEST_DIR");
 /// Scaffold a new Peninsular application in `<root>/<name>`.
 pub fn run(name: &str) -> Result<()> {
     let root = std::env::current_dir().context("failed to determine current directory")?;
+    run_in(&root, name)
+}
+
+fn run_in(root: &Path, name: &str) -> Result<()> {
     let project_root = root.join(name);
 
     if project_root.exists() {
@@ -227,9 +231,9 @@ mod tests {
     #[test]
     fn creates_project_files() {
         let root = tempfile::tempdir().unwrap();
-        std::env::set_current_dir(root.path()).unwrap();
 
-        run("my_app").unwrap();
+        run_in(root.path(), "my_app").unwrap();
+        assert!(run_in(root.path(), "my_app").is_err());
 
         let project = root.path().join("my_app");
         assert!(project.join("Cargo.toml").exists());

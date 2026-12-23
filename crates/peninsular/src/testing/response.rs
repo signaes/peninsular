@@ -11,18 +11,20 @@ pub struct TestResponse {
 }
 
 impl TestResponse {
-    pub(crate) async fn new(response: Response<Body>) -> Self {
+    pub(crate) async fn new(response: Response<Body>) -> Result<Self, crate::Error> {
         let status = response.status();
         let headers = response.headers().clone();
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
-            .unwrap_or_default();
+            .map_err(|err| {
+                crate::Error::Internal(format!("failed to read response body: {err}"))
+            })?;
 
-        Self {
+        Ok(Self {
             status,
             headers,
             body,
-        }
+        })
     }
 
     /// Return the HTTP status code.
@@ -156,7 +158,7 @@ mod tests {
             .header("x-test", "yes")
             .body(Body::from(r#"{"id": 1}"#))
             .unwrap();
-        let test_response = TestResponse::new(response).await;
+        let test_response = TestResponse::new(response).await.unwrap();
 
         assert_eq!(test_response.status(), StatusCode::CREATED);
         assert_eq!(test_response.headers().get("x-test").unwrap(), "yes");
@@ -169,7 +171,9 @@ mod tests {
             .assert_contains("id")
             .assert_does_not_contain("missing");
 
-        let ok = TestResponse::new(Response::new(Body::from("ok"))).await;
+        let ok = TestResponse::new(Response::new(Body::from("ok")))
+            .await
+            .unwrap();
         ok.assert_ok();
 
         let not_found = TestResponse::new(
@@ -178,7 +182,8 @@ mod tests {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await;
+        .await
+        .unwrap();
         not_found.assert_not_found();
 
         let redirect = TestResponse::new(
@@ -188,7 +193,8 @@ mod tests {
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await;
+        .await
+        .unwrap();
         redirect.assert_redirect("/next");
     }
 }

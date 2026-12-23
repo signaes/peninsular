@@ -36,24 +36,31 @@ struct SessionInner {
 impl Session {
     /// Return the value for a key, if present.
     pub fn get(&self, key: &str) -> Option<String> {
-        let inner = self.inner.read().ok()?;
+        let inner = self
+            .inner
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         inner.data.get(key).cloned()
     }
 
     /// Store a value under a key.
     pub fn set(&self, key: &str, value: String) {
-        if let Ok(mut inner) = self.inner.write() {
-            inner.data.insert(key.to_string(), value);
-            inner.changed = true;
-        }
+        let mut inner = self
+            .inner
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        inner.data.insert(key.to_string(), value);
+        inner.changed = true;
     }
 
     /// Remove a key.
     pub fn remove(&self, key: &str) {
-        if let Ok(mut inner) = self.inner.write() {
-            inner.data.remove(key);
-            inner.changed = true;
-        }
+        let mut inner = self
+            .inner
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        inner.data.remove(key);
+        inner.changed = true;
     }
 
     /// Add a flash message.
@@ -74,13 +81,16 @@ impl Session {
     fn is_changed(&self) -> bool {
         self.inner
             .read()
-            .map(|inner| inner.changed)
-            .unwrap_or(false)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .changed
     }
 
     /// Serialize and sign the session data into a cookie value.
     pub(crate) fn sign(&self, secret: &str) -> Option<String> {
-        let inner = self.inner.read().ok()?;
+        let inner = self
+            .inner
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let value = serde_json::to_string(&inner.data).ok()?;
         let key = derive_key(secret);
         let mut jar = CookieJar::new();
@@ -181,5 +191,23 @@ mod tests {
             second.sign("secret-key"),
             "same session data must produce byte-identical cookies"
         );
+    }
+
+    #[test]
+    fn poisoned_lock_is_recovered_without_dropping_updates() {
+        let session = Session::default();
+        let poisoned = session.clone();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = poisoned.inner.write().unwrap();
+            panic!("poison session lock");
+        }));
+        assert!(result.is_err());
+
+        session.set("user_id", "42".to_string());
+        assert_eq!(session.get("user_id"), Some("42".to_string()));
+        assert!(session.is_changed());
+
+        session.remove("user_id");
+        assert!(session.get("user_id").is_none());
     }
 }
