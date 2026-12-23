@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "insular"
-version = "0.3.0"
+version = "0.4.3"
 dependencies = [
  "image",
  "insular-core",
@@ -1416,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "insular-core"
-version = "0.3.0"
+version = "0.4.3"
 dependencies = [
  "mrk",
  "mrk-html",
@@ -1424,7 +1424,7 @@ dependencies = [
 
 [[package]]
 name = "insular-macros"
-version = "0.3.0"
+version = "0.4.3"
 dependencies = [
  "insular-core",
  "proc-macro2",
