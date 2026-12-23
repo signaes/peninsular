@@ -47,7 +47,12 @@ pub async fn method_override_layer(req: Request<Body>, next: Next) -> Response {
                 .find(|(key, _)| key == "_method")
                 .map(|(_, value)| value.to_uppercase())
         })
-        .and_then(|value| value.parse::<Method>().ok());
+        .and_then(|value| match value.as_str() {
+            "PUT" => Some(Method::PUT),
+            "PATCH" => Some(Method::PATCH),
+            "DELETE" => Some(Method::DELETE),
+            _ => None,
+        });
 
     let mut new_parts = parts;
     if let Some(method) = method {
@@ -56,4 +61,74 @@ pub async fn method_override_layer(req: Request<Body>, next: Next) -> Response {
 
     let req = Request::from_parts(new_parts, Body::from(bytes));
     next.run(req).await
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Router;
+    use axum::http::Method;
+    use axum::routing::any;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    async fn echo(method: Method, body: String) -> String {
+        format!("{method}:{body}")
+    }
+
+    fn app() -> Router {
+        Router::new()
+            .route("/", any(echo))
+            .layer(axum::middleware::from_fn(method_override_layer))
+    }
+
+    async fn send(method: Method, content_type: Option<&str>, body: &str) -> String {
+        let mut builder = Request::builder().method(method).uri("/");
+        if let Some(content_type) = content_type {
+            builder = builder.header(axum::http::header::CONTENT_TYPE, content_type);
+        }
+        let response = app()
+            .oneshot(builder.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn leaves_get_and_non_form_posts_unchanged() {
+        assert_eq!(send(Method::GET, None, "").await, "GET:");
+        assert_eq!(
+            send(Method::POST, Some("text/plain"), "_method=put").await,
+            "POST:_method=put"
+        );
+    }
+
+    #[tokio::test]
+    async fn rewrites_form_posts_with_valid_method_override() {
+        let content_type = Some("application/x-www-form-urlencoded");
+
+        assert_eq!(
+            send(Method::POST, content_type, "_method=put&title=Hi").await,
+            "PUT:_method=put&title=Hi"
+        );
+        assert_eq!(
+            send(Method::POST, content_type, "_method=PATCH").await,
+            "PATCH:_method=PATCH"
+        );
+        assert_eq!(
+            send(Method::POST, content_type, "_method=nope").await,
+            "POST:_method=nope"
+        );
+        assert_eq!(
+            send(Method::POST, content_type, "_method=get").await,
+            "POST:_method=get"
+        );
+        assert_eq!(
+            send(Method::POST, content_type, "title=Hi").await,
+            "POST:title=Hi"
+        );
+    }
 }
