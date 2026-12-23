@@ -210,6 +210,9 @@ mod tests {
             profile_repo.insert(&mut profile).await?;
             profile_repo.delete(&profile).await?;
             assert_eq!(profile_repo.count().await?, 0);
+            tx.insert(&mut profile).await?;
+            tx.delete::<TxProfile>(&profile).await?;
+            assert_eq!(tx.count::<TxProfile>().await?, 0);
 
             Ok(())
         })
@@ -315,6 +318,23 @@ mod tests {
         assert!(matches!(
             result,
             Err(crate::db::DbError::UnsupportedOperation)
+        ));
+
+        let mut state = app.state();
+        let pg_jobs = crate::db::Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        state.jobs_db = pg_jobs;
+        let ctx = ControllerContext::new(state, crate::session::Session::default());
+        assert!(matches!(
+            ctx.enqueue(TestJob { value: 1 }).await,
+            Err(crate::Error::Job(_))
+        ));
+        assert!(matches!(
+            ctx.enqueue_on("mail", TestJob { value: 1 }).await,
+            Err(crate::Error::Job(_))
         ));
     }
 }

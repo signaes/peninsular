@@ -127,6 +127,10 @@ mod tests {
             "POST:_method=get"
         );
         assert_eq!(
+            send(Method::POST, content_type, "_method=delete").await,
+            "DELETE:_method=delete"
+        );
+        assert_eq!(
             send(Method::POST, content_type, "title=Hi").await,
             "POST:title=Hi"
         );

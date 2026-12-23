@@ -208,6 +208,15 @@ mod tests {
 
         assert_eq!(db.dialect(), Dialect::Sqlite);
         assert!(dir.path().join("nested").is_dir());
+
+        let blocker = dir.path().join("blocker");
+        std::fs::write(&blocker, "x").unwrap();
+        let bad_url = format!("sqlite:{}", blocker.join("app.db").display());
+        assert!(matches!(
+            Database::connect(&bad_url).await,
+            Err(DbError::Sqlx(sqlx::Error::Io(_)))
+        ));
+        assert_eq!(Dialect::Postgres.migrations_dir(), "postgres");
     }
 
     #[tokio::test]

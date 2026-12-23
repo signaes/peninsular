@@ -322,6 +322,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(user.auth_version, 2);
+        assert_eq!(user.auth_version(), 2);
         assert!(crate::auth::current_user_id(&session).is_none());
         assert!(crate::auth::session_auth_version(&session).is_none());
     }

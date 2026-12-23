@@ -306,19 +306,43 @@ url = "sqlite:./dev.db"
         temp_env::with_vars(
             vec![
                 ("PENINSULAR_DATABASE_URL", Some("postgres://localhost/app")),
+                (
+                    "PENINSULAR_JOBS_DATABASE_URL",
+                    Some("postgres://localhost/jobs"),
+                ),
                 ("PENINSULAR_BIND", Some("127.0.0.1:9000")),
                 ("PENINSULAR_SECRET_KEY", Some("from-env")),
+                ("PENINSULAR_COOKIE_NAME", Some("from_env_cookie")),
                 ("PENINSULAR_DEFAULT_PER_PAGE", Some("50")),
             ],
             || {
                 let config = Config::load_from(root.path()).unwrap();
 
                 assert_eq!(config.database_url, "postgres://localhost/app");
+                assert_eq!(config.jobs_database_url, "postgres://localhost/jobs");
                 assert_eq!(config.bind, "127.0.0.1:9000");
                 assert_eq!(config.secret_key, "from-env");
+                assert_eq!(config.cookie_name, "from_env_cookie");
                 assert_eq!(config.default_per_page, 50);
             },
         );
+    }
+
+    #[test]
+    #[serial]
+    fn load_reads_from_current_directory() {
+        let original = std::env::current_dir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        write(
+            root.path(),
+            "Peninsular.toml",
+            "[application]\nname = \"cwd_app\"\n",
+        );
+        std::env::set_current_dir(root.path()).unwrap();
+        let result = Config::load();
+        std::env::set_current_dir(original).unwrap();
+
+        assert_eq!(result.unwrap().name, "cwd_app");
     }
 
     #[test]

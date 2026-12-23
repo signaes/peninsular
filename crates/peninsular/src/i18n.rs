@@ -277,6 +277,7 @@ middle = "M""#,
             "hello = \"Hello\"\ncount = 3\n[nested]\nkey = \"Value\"\n",
         )
         .unwrap();
+        std::fs::write(locales.join("notes.txt"), "ignored").unwrap();
 
         let i18n = I18n::load(dir.path()).unwrap();
         assert_eq!(i18n.locales_root(), locales);

@@ -197,6 +197,21 @@ mod tests {
     }
 
     #[test]
+    fn bind_value_covers_integer_and_null_arguments() {
+        let query = Query::all()
+            .filter(Filter::gte("id", 1i64))
+            .filter(Filter::lt("name", FilterValue::Null));
+
+        let (sql, args) = build_select_sql::<Item>(&query);
+
+        assert_eq!(
+            sql,
+            "SELECT id, name, score, active FROM items WHERE \"id\" >= ? AND \"name\" < ?"
+        );
+        assert_eq!(args.len(), 2);
+    }
+
+    #[test]
     fn page_zero_uses_offset_zero_and_escaped_identifiers() {
         let query = Query::paginated(0, 10).order_by(r#"weird"name"#, Direction::Asc);
         let (sql, args) = build_select_sql::<Item>(&query);
