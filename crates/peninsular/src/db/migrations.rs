@@ -101,6 +101,12 @@ fn discover_migrations(dir: &Path) -> Result<Vec<Migration>, DbError> {
 
     entries.sort_by_key(|migration| migration.version);
 
+    for pair in entries.windows(2) {
+        if pair[0].version == pair[1].version {
+            return Err(DbError::DuplicateMigrationVersion(pair[0].version));
+        }
+    }
+
     Ok(entries)
 }
 
@@ -122,16 +128,20 @@ async fn apply_migration(db: &Database, migration: &Migration) -> Result<(), DbE
 
     match db {
         Database::Sqlite(pool) => {
+            let mut transaction = pool.begin().await?;
+
             sqlx::raw_sql(&sql)
-                .execute(pool)
+                .execute(&mut *transaction)
                 .await
                 .map_err(|err| DbError::MigrationFailed(migration.name.clone(), err))?;
 
             sqlx::query("INSERT INTO __peninsular_migrations (version, name) VALUES (?, ?)")
                 .bind(migration.version)
                 .bind(&migration.name)
-                .execute(pool)
+                .execute(&mut *transaction)
                 .await?;
+
+            transaction.commit().await?;
         }
         Database::Postgres(pool) => {
             let mut transaction = pool.begin().await?;

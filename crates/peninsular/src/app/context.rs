@@ -142,7 +142,10 @@ impl ControllerContext {
                 Ok(value)
             }
             Err(err) => {
-                tx.rollback().await?;
+                if let Err(rollback_err) = tx.rollback().await {
+                    tracing::error!(error = %rollback_err, "transaction rollback failed");
+                }
+
                 Err(err)
             }
         }

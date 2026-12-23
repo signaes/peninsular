@@ -54,14 +54,19 @@ impl<'db, T: SqlxModel> SqlxRepository<'db, T> {
         let mut tx = pool.begin().await?;
         let mut tx_repo = SqlxTxRepository::new(&mut tx);
 
-        let result = f(&mut tx_repo).await;
-        if result.is_ok() {
-            tx.commit().await?;
-        } else {
-            tx.rollback().await?;
-        }
+        match f(&mut tx_repo).await {
+            Ok(value) => {
+                tx.commit().await?;
+                Ok(value)
+            }
+            Err(err) => {
+                if let Err(rollback_err) = tx.rollback().await {
+                    tracing::error!(error = %rollback_err, "transaction rollback failed");
+                }
 
-        result
+                Err(err)
+            }
+        }
     }
 }
 

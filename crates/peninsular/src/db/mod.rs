@@ -68,6 +68,10 @@ pub enum DbError {
     #[error("migration {0} has an invalid version prefix")]
     InvalidMigrationVersion(String),
 
+    /// Two migration files share the same version prefix.
+    #[error("duplicate migration version: {0}")]
+    DuplicateMigrationVersion(i64),
+
     /// Operation not supported for the current database dialect.
     #[error("operation not supported for the current database dialect")]
     UnsupportedOperation,
@@ -268,6 +272,74 @@ mod tests {
             .unwrap();
 
         assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn run_migrations_rolls_back_failed_sqlite_migration() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = temp_db_path(&dir);
+        let db = Database::connect(&url).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+
+        write_migration(
+            root.path(),
+            "sqlite",
+            "001_broken.sql",
+            "CREATE TABLE broken (id INTEGER); INSERT INTO missing VALUES (1);",
+        );
+
+        let err = db.run_migrations(root.path()).await.unwrap_err();
+        assert!(matches!(err, DbError::MigrationFailed(_, _)));
+
+        let Database::Sqlite(pool) = db else {
+            panic!("expected sqlite pool");
+        };
+
+        let table_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'broken'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let applied_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM __peninsular_migrations")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(table_count, 0);
+        assert_eq!(applied_count, 0);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn run_migrations_rejects_duplicate_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = temp_db_path(&dir);
+        let db = Database::connect(&url).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+
+        write_migration(root.path(), "sqlite", "001_first.sql", "SELECT 1;");
+        write_migration(root.path(), "sqlite", "001_second.sql", "SELECT 1;");
+
+        let err = db.run_migrations(root.path()).await.unwrap_err();
+
+        assert!(matches!(err, DbError::DuplicateMigrationVersion(1)));
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn run_migrations_rejects_invalid_version_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = temp_db_path(&dir);
+        let db = Database::connect(&url).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+
+        write_migration(root.path(), "sqlite", "abc_bad.sql", "SELECT 1;");
+
+        let err = db.run_migrations(root.path()).await.unwrap_err();
+
+        assert!(matches!(err, DbError::InvalidMigrationVersion(_)));
     }
 
     #[tokio::test]
