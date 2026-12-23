@@ -207,4 +207,24 @@ mod tests {
 
         sender.send(email).await.unwrap();
     }
+
+    #[tokio::test]
+    async fn html_body_is_written_by_stdout_and_file_senders() {
+        let email = Email::new("user@example.com", "app@example.com", "Hello")
+            .with_body("plain")
+            .with_html_body("<p>html</p>");
+
+        StdoutEmailSender::new().send(email.clone()).await.unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let sender = FileEmailSender::new(dir.path()).unwrap();
+        assert_eq!(sender.output_dir(), dir.path());
+        sender.send(email).await.unwrap();
+
+        let files: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(files.len(), 1);
+        let contents = std::fs::read_to_string(files[0].as_ref().unwrap().path()).unwrap();
+        assert!(contents.contains("--HTML--"));
+        assert!(contents.contains("<p>html</p>"));
+    }
 }

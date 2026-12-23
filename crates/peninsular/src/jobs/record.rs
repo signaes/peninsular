@@ -245,3 +245,91 @@ pub async fn mark_failed_or_reschedule(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::db::Database;
+
+    async fn test_pool() -> sqlx::SqlitePool {
+        let db = crate::testing::test_database().await.unwrap();
+        let Database::Sqlite(pool) = db else {
+            panic!("expected sqlite");
+        };
+        ensure_schema(&pool).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn record_lifecycle_covers_claim_finish_retry_and_failure() {
+        let pool = test_pool().await;
+        let payload = json!({ "value": 1 });
+
+        let first = insert(&pool, "default", "Job", &payload, 0, 2)
+            .await
+            .unwrap();
+        let second = insert(&pool, "mail", "Job", &payload, 1, 1).await.unwrap();
+
+        let claimed = claim_one(&pool, &["mail".to_string()], "worker")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed.id, second);
+        assert_eq!(claimed.status, "running");
+        assert_eq!(claimed.attempts, 1);
+        assert_eq!(
+            deserialize_payload::<serde_json::Value>(&claimed).unwrap(),
+            payload
+        );
+        assert!(matches!(
+            deserialize_payload::<String>(&claimed),
+            Err(JobError::Serialization(_))
+        ));
+
+        mark_finished(&pool, claimed.id).await.unwrap();
+        let status: String = sqlx::query_scalar("SELECT status FROM peninsular_jobs WHERE id = ?")
+            .bind(claimed.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "finished");
+
+        let claimed_first = claim_one(&pool, &["default".to_string()], "worker")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed_first.id, first);
+        mark_failed_or_reschedule(&pool, first, 1, 2, "2999-01-01T00:00:00+00:00", "temporary")
+            .await
+            .unwrap();
+        assert!(
+            claim_one(&pool, &["default".to_string()], "worker")
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let final_id = insert(&pool, "default", "Job", &payload, 0, 1)
+            .await
+            .unwrap();
+        let claimed_final = claim_one(&pool, &["default".to_string()], "worker")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed_final.id, final_id);
+        mark_failed_or_reschedule(&pool, final_id, 1, 1, "2999-01-01T00:00:00+00:00", "fatal")
+            .await
+            .unwrap();
+
+        let (status, last_error): (String, Option<String>) =
+            sqlx::query_as("SELECT status, last_error FROM peninsular_jobs WHERE id = ?")
+                .bind(final_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "failed");
+        assert_eq!(last_error.as_deref(), Some("fatal"));
+    }
+}

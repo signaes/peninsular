@@ -127,11 +127,12 @@ impl TestApp {
     ///     repo.insert(&mut post).await
     /// })).await.unwrap();
     /// ```
-    pub async fn seed<F, Fut, T>(&self, f: F) -> Result<(), DbError>
+    pub async fn seed<'db, F, T>(&'db self, f: F) -> Result<(), DbError>
     where
-        F: FnOnce(&mut SqlxRepository<'_, T>) -> Fut,
-        Fut: std::future::Future<Output = Result<(), DbError>>,
         T: SqlxModel,
+        F: for<'a> FnOnce(
+            &'a mut SqlxRepository<'db, T>,
+        ) -> crate::repository::BoxFuture<'a, Result<(), DbError>>,
     {
         let mut repo = SqlxRepository::<T>::new(&self.db);
         f(&mut repo).await
@@ -267,6 +268,7 @@ mod tests {
 
     use super::*;
     use crate::controller::Controller;
+    use crate::repository::Repository;
 
     #[derive(Clone)]
     struct ThingsController;
@@ -313,5 +315,78 @@ mod tests {
         let test_response = TestResponse::new(response).await;
 
         assert_eq!(test_response.text(), "hello");
+    }
+
+    async fn echo() -> &'static str {
+        "ok"
+    }
+
+    async fn cookie_echo(headers: axum::http::HeaderMap) -> String {
+        headers
+            .get(header::COOKIE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string()
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, crate::CrudModel)]
+    #[table = "things"]
+    struct Thing {
+        #[primary_key]
+        id: i64,
+        name: String,
+    }
+
+    #[tokio::test]
+    async fn test_app_helpers_cover_http_methods_cookies_and_seed() {
+        let root = tempfile::tempdir().unwrap();
+        let app = TestApp::new_in(root.path())
+            .await
+            .unwrap()
+            .route("/echo", axum::routing::post(echo).put(echo).delete(echo))
+            .route("/cookie", axum::routing::get(cookie_echo));
+
+        assert_eq!(app.project_root(), root.path());
+        let (token, cookie) = app.csrf_token();
+        assert!(!token.is_empty());
+        assert!(cookie.starts_with("peninsular_session="));
+
+        let body = serde_json::json!({"name": "Ada"});
+        app.post("/echo", &body).await.unwrap().assert_ok();
+        app.post_form("/echo", &body).await.unwrap().assert_ok();
+        app.put("/echo", &body).await.unwrap().assert_ok();
+        app.put_form("/echo", &body).await.unwrap().assert_ok();
+        app.delete("/echo").await.unwrap().assert_ok();
+
+        let crate::db::Database::Sqlite(pool) = app.db() else {
+            panic!("expected sqlite");
+        };
+        sqlx::query(
+            "CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+
+        app.seed(|repo| {
+            Box::pin(async move {
+                let mut thing = Thing {
+                    id: 0,
+                    name: "Ada".to_string(),
+                };
+                repo.insert(&mut thing).await
+            })
+        })
+        .await
+        .unwrap();
+
+        let mut repo = app.repository::<Thing>();
+        assert_eq!(repo.count().await.unwrap(), 1);
+
+        app.with_cookie("a=b")
+            .get("/cookie")
+            .await
+            .unwrap()
+            .assert_contains("a=b");
     }
 }

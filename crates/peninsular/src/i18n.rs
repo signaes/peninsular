@@ -261,4 +261,46 @@ middle = "M""#,
         let i18n = I18n::load(dir.path()).unwrap();
         assert_eq!(i18n.t("anything"), "anything");
     }
+
+    #[test]
+    fn exposes_metadata_and_catalog_access() {
+        let empty = I18n::empty("pt");
+        assert_eq!(empty.default_locale(), "pt");
+        assert_eq!(empty.locales_root(), Path::new(""));
+        assert!(empty.catalog("pt").is_none());
+
+        let dir = tempfile::tempdir().unwrap();
+        let locales = dir.path().join("config/locales");
+        std::fs::create_dir_all(&locales).unwrap();
+        std::fs::write(
+            locales.join("en.toml"),
+            "hello = \"Hello\"\ncount = 3\n[nested]\nkey = \"Value\"\n",
+        )
+        .unwrap();
+
+        let i18n = I18n::load(dir.path()).unwrap();
+        assert_eq!(i18n.locales_root(), locales);
+        let catalog = i18n.catalog("en").unwrap();
+        assert_eq!(catalog.get("hello"), Some("Hello"));
+        assert_eq!(catalog.get("nested.key"), Some("Value"));
+        assert_eq!(catalog.get("count"), None);
+        assert_eq!(catalog.get("missing"), None);
+    }
+
+    #[test]
+    fn invalid_toml_and_unreadable_root_return_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let locales = dir.path().join("config/locales");
+        std::fs::create_dir_all(&locales).unwrap();
+        std::fs::write(locales.join("en.toml"), "not valid = {").unwrap();
+        assert!(matches!(I18n::load(dir.path()), Err(I18nError::Toml(_))));
+
+        let file_root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(file_root.path().join("config")).unwrap();
+        std::fs::write(file_root.path().join("config/locales"), "not a directory").unwrap();
+        assert!(matches!(
+            I18n::load(file_root.path()),
+            Err(I18nError::Io(_))
+        ));
+    }
 }

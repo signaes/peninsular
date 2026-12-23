@@ -116,4 +116,52 @@ mod tests {
         assert_eq!(err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
         assert!(err.public_message().contains("Something went wrong"));
     }
+
+    #[test]
+    fn status_codes_and_public_messages_cover_all_variants() {
+        let cases = [
+            (Error::NotFound, StatusCode::NOT_FOUND, "not found"),
+            (
+                Error::Validation("bad".into()),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "check your input",
+            ),
+            (Error::Unauthorized, StatusCode::UNAUTHORIZED, "signed in"),
+            (Error::Forbidden, StatusCode::FORBIDDEN, "not allowed"),
+            (
+                Error::Internal("oops".into()),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Something went wrong",
+            ),
+            (
+                Error::View("bad".into()),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Something went wrong",
+            ),
+            (
+                Error::Job("bad".into()),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Something went wrong",
+            ),
+        ];
+
+        for (err, status, message) in cases {
+            assert_eq!(err.status_code(), status);
+            assert!(err.public_message().contains(message));
+        }
+    }
+
+    #[tokio::test]
+    async fn into_response_renders_html_with_status() {
+        let response = Error::Forbidden.into_response();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.headers().get("content-type").unwrap(), "text/html");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains("<h1>403</h1>"));
+        assert!(body.contains("not allowed"));
+    }
 }

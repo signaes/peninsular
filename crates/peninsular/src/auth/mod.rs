@@ -132,4 +132,98 @@ mod tests {
         session.set("auth_version", "7".to_string());
         assert_eq!(session_auth_version(&session), Some(7));
     }
+
+    struct TestUser {
+        id: i64,
+        auth_version: i64,
+    }
+
+    impl AuthVersion for TestUser {
+        fn auth_version(&self) -> i64 {
+            self.auth_version
+        }
+
+        async fn increment_auth_version(&mut self, _db: &Database) -> Result<(), DbError> {
+            self.auth_version += 1;
+            Ok(())
+        }
+    }
+
+    impl Authenticate for TestUser {
+        type Id = i64;
+
+        async fn find_by_id(_db: &Database, id: i64) -> Result<Option<Self>, DbError> {
+            if id == 1 {
+                return Ok(Some(Self {
+                    id,
+                    auth_version: 2,
+                }));
+            }
+
+            Ok(None)
+        }
+    }
+
+    #[tokio::test]
+    async fn current_user_checks_id_and_auth_version() {
+        let db = crate::testing::test_database().await.unwrap();
+        let session = Session::default();
+
+        assert!(
+            current_user::<TestUser>(&db, &session)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        session.set("user_id", "not-a-number".to_string());
+        assert!(
+            current_user::<TestUser>(&db, &session)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        session.set("user_id", "1".to_string());
+        session.set("auth_version", "2".to_string());
+        let user = current_user::<TestUser>(&db, &session)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(user.id, 1);
+
+        session.set("auth_version", "1".to_string());
+        assert!(
+            current_user::<TestUser>(&db, &session)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        session.set("user_id", "2".to_string());
+        session.set("auth_version", "2".to_string());
+        assert!(
+            current_user::<TestUser>(&db, &session)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn sign_out_all_bumps_version_and_clears_session() {
+        let db = crate::testing::test_database().await.unwrap();
+        let session = Session::default();
+        let mut user = TestUser {
+            id: 1,
+            auth_version: 2,
+        };
+        sign_in(&session, user.id, user.auth_version);
+
+        sign_out_all(&session, &db, &mut user).await.unwrap();
+
+        assert_eq!(user.auth_version, 3);
+        assert!(current_user_id(&session).is_none());
+        assert!(session_auth_version(&session).is_none());
+    }
 }

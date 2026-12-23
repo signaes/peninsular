@@ -139,3 +139,70 @@ fn bind_value(value: FilterValue, args: &mut sqlx::sqlite::SqliteArguments<'_>) 
 fn escape_identifier(name: &str) -> String {
     name.replace('"', "\"\"")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::repository::{Direction, Filter, FilterValue};
+    use peninsular_macros::CrudModel;
+
+    #[derive(Debug, Clone, PartialEq, sqlx::FromRow, CrudModel)]
+    #[table = "items"]
+    struct Item {
+        #[primary_key]
+        id: i64,
+        name: String,
+        score: f64,
+        active: bool,
+    }
+
+    #[test]
+    fn statement_builders_cover_all_query_shapes() {
+        assert_eq!(
+            select_sql::<Item>(),
+            "SELECT id, name, score, active FROM items WHERE id = ?1"
+        );
+        assert_eq!(
+            insert_sql::<Item>(),
+            "INSERT INTO items (name, score, active) VALUES (?1, ?2, ?3)"
+        );
+        assert_eq!(
+            update_sql::<Item>(),
+            "UPDATE items SET name = ?1, score = ?2, active = ?3 WHERE id = ?4"
+        );
+        assert_eq!(delete_sql::<Item>(), "DELETE FROM items WHERE id = ?1");
+        assert_eq!(count_sql::<Item>(), "SELECT COUNT(*) FROM items");
+
+        let query = Query::all()
+            .filter(Filter::eq("name", "Ada"))
+            .filter(Filter::eq("deleted_at", FilterValue::Null))
+            .filter(Filter::gt("score", FilterValue::Float(1.5)))
+            .filter(Filter::eq("active", true))
+            .order_by("name", Direction::Desc)
+            .paginate(2, 5);
+
+        let (sql, args) = build_select_sql::<Item>(&query);
+        assert_eq!(
+            sql,
+            "SELECT id, name, score, active FROM items WHERE \"name\" = ? AND \"deleted_at\" IS NULL AND \"score\" > ? AND \"active\" = ? ORDER BY \"name\" DESC LIMIT ? OFFSET ?"
+        );
+        assert_eq!(args.len(), 5);
+
+        let (count_sql, count_args) = count_sql_with_query::<Item>(&query);
+        assert_eq!(
+            count_sql,
+            "SELECT COUNT(*) FROM items WHERE \"name\" = ? AND \"deleted_at\" IS NULL AND \"score\" > ? AND \"active\" = ?"
+        );
+        assert_eq!(count_args.len(), 3);
+    }
+
+    #[test]
+    fn page_zero_uses_offset_zero_and_escaped_identifiers() {
+        let query = Query::paginated(0, 10).order_by(r#"weird"name"#, Direction::Asc);
+        let (sql, args) = build_select_sql::<Item>(&query);
+
+        assert!(sql.contains(r#"ORDER BY "weird""name" ASC"#));
+        assert!(sql.ends_with("LIMIT ? OFFSET ?"));
+        assert_eq!(args.len(), 2);
+    }
+}

@@ -92,4 +92,25 @@ mod tests {
                 .is_none()
         );
     }
+
+    #[tokio::test]
+    async fn dispatch_runs_job_and_reports_payload_errors() {
+        let mut registry = JobRegistry::new();
+        registry.register::<SampleJob>();
+
+        let ok = registry
+            .dispatch("SampleJob", serde_json::json!({ "value": 42 }))
+            .unwrap();
+        ok.await.unwrap();
+
+        let invalid = registry
+            .dispatch("SampleJob", serde_json::json!({ "value": "bad" }))
+            .unwrap();
+        assert!(matches!(invalid.await, Err(JobError::Serialization(_))));
+
+        let failed = registry
+            .dispatch("SampleJob", serde_json::json!({ "value": -1 }))
+            .unwrap();
+        assert!(matches!(failed.await, Err(JobError::Failed { .. })));
+    }
 }

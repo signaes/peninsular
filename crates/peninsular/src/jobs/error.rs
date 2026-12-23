@@ -45,3 +45,29 @@ impl JobError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_display_and_convert() {
+        let serialization = JobError::from(serde_json::from_str::<i32>("bad").unwrap_err());
+        assert!(serialization.to_string().contains("serialization error"));
+
+        let failed = JobError::failed("SendEmail", "smtp down");
+        assert_eq!(failed.to_string(), "job `SendEmail` failed: smtp down");
+
+        let database = JobError::from(sqlx::Error::RowNotFound);
+        assert!(matches!(database, JobError::Database(_)));
+
+        assert_eq!(
+            JobError::UnsupportedDialect.to_string(),
+            "jobs are only supported with SQLite in this version"
+        );
+        assert_eq!(
+            JobError::NotRegistered("Missing".into()).to_string(),
+            "job `Missing` is not registered"
+        );
+    }
+}

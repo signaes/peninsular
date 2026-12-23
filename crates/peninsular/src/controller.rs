@@ -137,3 +137,128 @@ async fn destroy_handler<C: Controller>(
 ) -> Result<Response, Error> {
     C::destroy(ControllerContext::new(state.0, session), id).await
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+
+    use super::*;
+    use crate::testing::TestApp;
+
+    #[derive(Clone)]
+    struct AllActionsController;
+
+    impl Controller for AllActionsController {
+        fn base_path() -> &'static str {
+            "/things"
+        }
+
+        async fn index(_ctx: ControllerContext) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn new(_ctx: ControllerContext) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn create(_ctx: ControllerContext) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn show(_ctx: ControllerContext, _id: i64) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn edit(_ctx: ControllerContext, _id: i64) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn update(_ctx: ControllerContext, _id: i64) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+
+        async fn destroy(_ctx: ControllerContext, _id: i64) -> Result<Response, Error> {
+            Ok(StatusCode::OK.into_response())
+        }
+    }
+
+    #[derive(Clone)]
+    struct DefaultActionsController;
+
+    impl Controller for DefaultActionsController {
+        fn base_path() -> &'static str {
+            "/defaults"
+        }
+    }
+
+    async fn app_with<C: Controller>() -> (tempfile::TempDir, TestApp) {
+        let root = tempfile::tempdir().unwrap();
+        let app = TestApp::new_in(root.path()).await.unwrap().resource::<C>();
+        (root, app)
+    }
+
+    #[tokio::test]
+    async fn routes_dispatch_every_controller_action() {
+        let (_root, app) = app_with::<AllActionsController>().await;
+        let body = serde_json::json!({});
+
+        assert_eq!(app.get("/things").await.unwrap().status(), StatusCode::OK);
+        assert_eq!(
+            app.get("/things/new").await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            app.post("/things", &body).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(app.get("/things/1").await.unwrap().status(), StatusCode::OK);
+        assert_eq!(
+            app.get("/things/1/edit").await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            app.put("/things/1", &body).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            app.delete("/things/1").await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn default_actions_return_not_found() {
+        let (_root, app) = app_with::<DefaultActionsController>().await;
+        let body = serde_json::json!({});
+
+        assert_eq!(
+            app.get("/defaults").await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.get("/defaults/new").await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.post("/defaults", &body).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.get("/defaults/1").await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.get("/defaults/1/edit").await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.put("/defaults/1", &body).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.delete("/defaults/1").await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+}

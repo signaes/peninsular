@@ -144,3 +144,51 @@ impl TestResponse {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn accessors_and_assertions_cover_success_and_redirect() {
+        let response = Response::builder()
+            .status(StatusCode::CREATED)
+            .header("x-test", "yes")
+            .body(Body::from(r#"{"id": 1}"#))
+            .unwrap();
+        let test_response = TestResponse::new(response).await;
+
+        assert_eq!(test_response.status(), StatusCode::CREATED);
+        assert_eq!(test_response.headers().get("x-test").unwrap(), "yes");
+        assert_eq!(test_response.body(), &Bytes::from_static(br#"{"id": 1}"#));
+        assert_eq!(test_response.text(), r#"{"id": 1}"#);
+        assert_eq!(test_response.json::<serde_json::Value>().unwrap()["id"], 1);
+        test_response
+            .assert_created()
+            .assert_header("x-test", "yes")
+            .assert_contains("id")
+            .assert_does_not_contain("missing");
+
+        let ok = TestResponse::new(Response::new(Body::from("ok"))).await;
+        ok.assert_ok();
+
+        let not_found = TestResponse::new(
+            Response::builder()
+                .status(StatusCode::NOT_FOUND)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        not_found.assert_not_found();
+
+        let redirect = TestResponse::new(
+            Response::builder()
+                .status(StatusCode::FOUND)
+                .header(header::LOCATION, "/next")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        redirect.assert_redirect("/next");
+    }
+}

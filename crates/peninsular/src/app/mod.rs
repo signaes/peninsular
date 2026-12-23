@@ -18,7 +18,7 @@ mod tests {
 
     use super::*;
     use crate::controller::Controller;
-    use crate::repository::{Repository, SqlxRepository};
+    use crate::repository::{Filter, Query, Repository, SqlxRepository};
 
     #[derive(Clone)]
     struct ThingsController;
@@ -72,6 +72,7 @@ mod tests {
     async fn context_with_db(dir: &tempfile::TempDir) -> ControllerContext {
         let mut config = crate::config::Config::load_from(dir.path()).unwrap();
         config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
+        config.jobs_database_url = format!("sqlite:{}", dir.path().join("jobs.db").display());
 
         let app = Application::new(config).await.unwrap();
         ControllerContext::new(app.state(), crate::session::Session::default())
@@ -160,5 +161,120 @@ mod tests {
         let mut profiles = SqlxRepository::<TxProfile>::new(&db);
         assert_eq!(users.count().await.unwrap(), 0);
         assert_eq!(profiles.count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn transaction_context_supports_all_repository_methods() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context_with_db(&dir).await;
+        let db = ctx.db();
+        create_tables(&db).await;
+
+        ctx.transaction(async |tx| {
+            let mut user = TxUser {
+                id: 0,
+                name: "Ada".to_string(),
+            };
+            tx.insert(&mut user).await?;
+
+            let found = tx.find_by_id::<TxUser>(user.id).await?.unwrap();
+            assert_eq!(found.name, "Ada");
+
+            let all = tx.find_all::<TxUser>(Query::all()).await?;
+            assert_eq!(all.items.len(), 1);
+
+            let page = tx
+                .find_all::<TxUser>(Query::paginated(1, 1).filter(Filter::eq("name", "Ada")))
+                .await?;
+            assert_eq!(page.items.len(), 1);
+            assert_eq!(tx.count_with_query::<TxUser>(&Query::all()).await?, 1);
+            assert_eq!(tx.count::<TxUser>().await?, 1);
+
+            let updated = TxUser {
+                id: user.id,
+                name: "Grace".to_string(),
+            };
+            tx.update(&updated).await?;
+            assert_eq!(
+                tx.find_by_id::<TxUser>(user.id).await?.unwrap().name,
+                "Grace"
+            );
+
+            let mut profile = TxProfile {
+                id: 0,
+                user_id: user.id,
+                bio: "Hello".to_string(),
+            };
+            let mut profile_repo = tx.repository::<TxProfile>();
+            profile_repo.insert(&mut profile).await?;
+            profile_repo.delete(&profile).await?;
+            assert_eq!(profile_repo.count().await?, 0);
+
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn context_exposes_config_view_session_i18n_and_csrf() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context_with_db(&dir).await;
+        create_tables(&ctx.db()).await;
+
+        assert_eq!(ctx.config().name, "peninsular_app");
+        assert_eq!(ctx.view().root(), dir.path().join("app/views"));
+        assert_eq!(ctx.i18n().t("missing"), "missing");
+        assert!(ctx.session().get("user_id").is_none());
+        assert_eq!(ctx.repository::<TxUser>().count().await.unwrap(), 0);
+
+        let token = ctx.csrf_token();
+        assert!(ctx.verify_csrf(&token, &axum::http::Method::POST).is_ok());
+        assert!(ctx.verify_csrf("wrong", &axum::http::Method::POST).is_err());
+        assert!(ctx.verify_csrf(&token, &axum::http::Method::GET).is_err());
+    }
+
+    #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, peninsular_macros::Job)]
+    struct TestJob {
+        value: i32,
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn context_enqueues_jobs_on_default_and_named_queues() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context_with_db(&dir).await;
+
+        let first = ctx.enqueue(TestJob { value: 1 }).await.unwrap();
+        let second = ctx.enqueue_on("mail", TestJob { value: 2 }).await.unwrap();
+
+        assert_eq!(first, 1);
+        assert_eq!(second, 2);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn context_transaction_returns_unsupported_for_postgres() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = crate::config::Config::load_from(dir.path()).unwrap();
+        config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
+        config.jobs_database_url = format!("sqlite:{}", dir.path().join("jobs.db").display());
+        let app = Application::new(config).await.unwrap();
+        let mut state = app.state();
+        state.db = crate::db::Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let ctx = ControllerContext::new(state, crate::session::Session::default());
+
+        let result: Result<(), crate::db::DbError> = ctx.transaction(async |_| Ok(())).await;
+
+        assert!(matches!(
+            result,
+            Err(crate::db::DbError::UnsupportedOperation)
+        ));
     }
 }

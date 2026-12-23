@@ -377,4 +377,105 @@ mod tests {
         assert_eq!(filter.sql(), "\"deleted_at\" IS NULL");
         assert!(filter.bind_value().is_none());
     }
+
+    #[test]
+    fn query_all_and_paginate_build_expected_state() {
+        let all = Query::all();
+        assert!(all.filters.is_empty());
+        assert!(all.order.is_empty());
+        assert!(all.pagination.is_none());
+
+        let query = all
+            .filter(Filter::eq("status", "draft"))
+            .order_by("name", Direction::Asc)
+            .paginate(3, 15);
+        assert_eq!(query.filters.len(), 1);
+        assert_eq!(query.order.len(), 1);
+        assert_eq!(
+            query.pagination,
+            Some(Pagination {
+                page: 3,
+                per_page: 15
+            })
+        );
+        assert_eq!(Direction::Asc.as_sql(), "ASC");
+        assert_eq!(Direction::Desc.as_sql(), "DESC");
+    }
+
+    #[test]
+    fn every_filter_constructor_emits_sql_and_bind_value() {
+        let cases = [
+            (
+                Filter::eq("a", "x"),
+                "\"a\" = ?",
+                Some(FilterValue::String("x".into())),
+            ),
+            (
+                Filter::not_eq("a", "x"),
+                "\"a\" != ?",
+                Some(FilterValue::String("x".into())),
+            ),
+            (
+                Filter::lt("a", 1i64),
+                "\"a\" < ?",
+                Some(FilterValue::Integer(1)),
+            ),
+            (
+                Filter::lte("a", 1i64),
+                "\"a\" <= ?",
+                Some(FilterValue::Integer(1)),
+            ),
+            (
+                Filter::gt("a", 1i64),
+                "\"a\" > ?",
+                Some(FilterValue::Integer(1)),
+            ),
+            (
+                Filter::gte("a", 1i64),
+                "\"a\" >= ?",
+                Some(FilterValue::Integer(1)),
+            ),
+            (
+                Filter::like("a", "%x%"),
+                "\"a\" LIKE ?",
+                Some(FilterValue::String("%x%".into())),
+            ),
+        ];
+
+        for (filter, expected_sql, expected_value) in cases {
+            assert_eq!(filter.sql(), expected_sql);
+            assert_eq!(filter.bind_value(), expected_value);
+        }
+
+        let not_null = Filter::not_eq("a", FilterValue::Null);
+        assert_eq!(not_null.sql(), "\"a\" IS NOT NULL");
+        assert!(not_null.bind_value().is_none());
+    }
+
+    #[test]
+    fn filter_value_conversions_and_display_cover_all_variants() {
+        assert_eq!(
+            FilterValue::from("text".to_string()),
+            FilterValue::String("text".into())
+        );
+        assert_eq!(
+            FilterValue::from("text"),
+            FilterValue::String("text".into())
+        );
+        assert_eq!(FilterValue::from(7i64), FilterValue::Integer(7));
+        assert_eq!(FilterValue::from(7i32), FilterValue::Integer(7));
+        assert_eq!(FilterValue::from(true), FilterValue::Bool(true));
+
+        let values = [
+            (FilterValue::String("x".into()), "x"),
+            (FilterValue::Integer(42), "42"),
+            (FilterValue::Float(1.5), "1.5"),
+            (FilterValue::Bool(false), "false"),
+            (FilterValue::Null, "NULL"),
+        ];
+
+        for (value, expected) in values {
+            assert_eq!(value.to_string(), expected);
+        }
+    }
 }

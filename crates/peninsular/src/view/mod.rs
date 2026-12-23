@@ -157,4 +157,146 @@ mod tests {
 
         assert_eq!(props.get("title").and_then(|v| v.as_str()), Some("Hello"));
     }
+
+    #[test]
+    fn json_conversion_handles_null_float_array_and_object() {
+        let json = serde_json::json!({
+            "nothing": null,
+            "ratio": 1.5,
+            "items": [1, "two"],
+            "nested": {"key": "value"},
+        });
+
+        let value = json_to_value(&json);
+
+        assert_eq!(value.get("nothing"), Some(&Value::Null));
+        assert_eq!(value.get("ratio"), Some(&Value::Float(1.5)));
+        assert!(matches!(
+            value.get("items"),
+            Some(Value::List(items)) if items.len() == 2
+        ));
+        assert_eq!(
+            value
+                .get("nested")
+                .and_then(|v| v.get("key"))
+                .and_then(|v| v.as_str()),
+            Some("value")
+        );
+
+        let props = serialize_props("plain").unwrap();
+        assert_eq!(props.get("value").and_then(|v| v.as_str()), Some("plain"));
+    }
+
+    fn view_fixture() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("views");
+        std::fs::create_dir_all(root.join("layouts")).unwrap();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        std::fs::write(root.join("insular.json"), r#"{"layout": "application"}"#).unwrap();
+        std::fs::write(
+            root.join("layouts/application.html"),
+            "<html><body><slot></slot></body></html>",
+        )
+        .unwrap();
+        std::fs::write(root.join("pages/hello.html"), "<h1>{{ title }}</h1>").unwrap();
+        std::fs::write(
+            root.join("components/badge.html"),
+            "<span>{{ label }}</span>",
+        )
+        .unwrap();
+        dir
+    }
+
+    #[tokio::test]
+    async fn renders_pages_fragments_and_axum_responses() {
+        use ::axum::http::StatusCode;
+        use ::axum::response::IntoResponse;
+
+        use super::page::render_nodes;
+
+        let dir = view_fixture();
+        let root = dir.path().join("views");
+        let view = View::load(&root).unwrap();
+        assert_eq!(view.root(), root);
+        assert_eq!(view.engine().root(), root);
+
+        let page = view
+            .render_page("hello", serde_json::json!({"title": "Hello"}))
+            .unwrap();
+        assert!(render_nodes(&page.nodes).contains("Hello"));
+
+        let page = page.with_title("Greeting").with_status(StatusCode::CREATED);
+        assert_eq!(page.title.as_deref(), Some("Greeting"));
+        let response = page.into_response();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            "text/html; charset=utf-8"
+        );
+        let body = ::axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("Hello"));
+
+        let fragment = view
+            .render_component("badge", serde_json::json!({"label": "New"}))
+            .unwrap();
+        assert!(render_nodes(&fragment.nodes).contains("New"));
+        let fragment = fragment.with_status(StatusCode::ACCEPTED);
+        let response = fragment.clone().into_response();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        let body = ::axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("New"));
+
+        let raw =
+            Fragment::from_template(&view, "hello", serde_json::json!({"title": "Raw"})).unwrap();
+        assert!(render_nodes(&raw.nodes).contains("Raw"));
+
+        let page_variant: PageOrFragment = page_from(&view).into();
+        let response = page_variant.into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let fragment_variant: PageOrFragment = fragment.into();
+        let response = fragment_variant.into_response();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+    }
+
+    fn page_from(view: &View) -> Page {
+        view.render_page("hello", serde_json::json!({"title": "Wrapped"}))
+            .unwrap()
+    }
+
+    #[test]
+    fn view_errors_map_to_framework_errors() {
+        let dir = view_fixture();
+        let view = View::load(dir.path().join("views")).unwrap();
+
+        let missing_page = view
+            .render_page("missing", serde_json::json!({}))
+            .unwrap_err();
+        assert!(matches!(
+            crate::Error::from(missing_page),
+            crate::Error::View(_)
+        ));
+
+        let not_found = ViewError::NotFound {
+            kind: "page",
+            name: "missing".into(),
+        };
+        assert!(matches!(
+            crate::Error::from(not_found),
+            crate::Error::NotFound
+        ));
+
+        let missing_component = view
+            .render_component("missing", serde_json::json!({}))
+            .unwrap_err();
+        assert!(matches!(
+            crate::Error::from(missing_component),
+            crate::Error::View(_)
+        ));
+    }
 }

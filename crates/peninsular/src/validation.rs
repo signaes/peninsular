@@ -238,4 +238,61 @@ mod tests {
 
         assert_eq!(validation.errors().len(), 1);
     }
+
+    #[test]
+    fn required_option_handles_missing_blank_and_present_values() {
+        let mut validation = Validation::new();
+        validation.required_option("a", None);
+        validation.required_option("b", Some("   "));
+        validation.required_option("c", Some("value"));
+
+        assert_eq!(validation.errors().len(), 2);
+    }
+
+    #[test]
+    fn numeric_min_and_max_rules() {
+        let mut validation = Validation::new();
+        validation.min("age", 17, 18);
+        validation.max("age", 120, 100);
+        validation.min("ok", 18, 18);
+        validation.max("ok", 100, 100);
+
+        assert_eq!(validation.errors().len(), 2);
+    }
+
+    #[test]
+    fn errors_are_grouped_and_rendered_deterministically() {
+        let mut validation = Validation::new();
+        validation.add_error("title", "is required");
+        validation.add_error("body", "too short");
+        validation.add_error("title", "is too short");
+
+        let by_field = validation.errors_by_field();
+        assert_eq!(by_field.keys().collect::<Vec<_>>(), vec!["body", "title"]);
+        assert_eq!(validation.errors().len(), 3);
+
+        let err = validation.into_result().unwrap_err();
+        let message = err.to_string();
+        assert!(message.contains("body: too short"));
+        assert!(message.contains("title: is required"));
+        assert!(message.contains("title: is too short"));
+    }
+
+    #[test]
+    fn validate_trait_reports_errors() {
+        struct Form {
+            name: String,
+        }
+
+        impl Validate for Form {
+            fn validate(&self) -> Validation {
+                let mut validation = Validation::new();
+                validation.required("name", &self.name);
+                validation
+            }
+        }
+
+        assert!(Form { name: "Ada".into() }.validate_or_error().is_ok());
+        assert!(Form { name: "".into() }.validate_or_error().is_err());
+    }
 }

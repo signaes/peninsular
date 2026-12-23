@@ -77,3 +77,73 @@ where
         Ok(CsrfForm(form))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::*;
+
+    #[derive(Debug, Deserialize)]
+    struct SignInForm {
+        csrf_token: String,
+        email: String,
+    }
+
+    impl HasCsrfToken for SignInForm {
+        fn csrf_token(&self) -> &str {
+            &self.csrf_token
+        }
+    }
+
+    fn form_request(session: Option<Session>, body: &str) -> Request<Body> {
+        let mut request = Request::builder()
+            .method("POST")
+            .header(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(Body::from(body.to_string()))
+            .unwrap();
+
+        if let Some(session) = session {
+            request.extensions_mut().insert(session);
+        }
+
+        request
+    }
+
+    #[tokio::test]
+    async fn accepts_valid_token_and_rejects_invalid_or_malformed_forms() {
+        let session = Session::default();
+        let token = Csrf::new().token(&session);
+        let valid = format!("csrf_token={token}&email=ada%40example.com");
+
+        let form =
+            CsrfForm::<SignInForm>::from_request(form_request(Some(session.clone()), &valid), &())
+                .await
+                .unwrap();
+        assert_eq!(form.0.email, "ada@example.com");
+
+        let invalid = CsrfForm::<SignInForm>::from_request(
+            form_request(Some(session), "csrf_token=wrong&email=a"),
+            &(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(invalid.status(), StatusCode::FORBIDDEN);
+
+        let no_session = CsrfForm::<SignInForm>::from_request(
+            form_request(None, &format!("csrf_token={token}&email=a")),
+            &(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(no_session.status(), StatusCode::FORBIDDEN);
+
+        let malformed = CsrfForm::<SignInForm>::from_request(form_request(None, "csrf_token"), &())
+            .await
+            .unwrap_err();
+        assert!(malformed.status().is_client_error());
+    }
+}

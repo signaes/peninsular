@@ -148,3 +148,144 @@ impl WorkerPool {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use peninsular_macros::Job;
+    use serde::{Deserialize, Serialize};
+
+    use super::*;
+    use crate::jobs::Perform;
+    use crate::jobs::record;
+
+    #[derive(Debug, Clone, Serialize, Deserialize, Job)]
+    struct OkJob {}
+
+    impl Perform for OkJob {
+        async fn perform(self) -> Result<(), JobError> {
+            Ok(())
+        }
+    }
+
+    #[derive(Debug, Clone, Serialize, Deserialize, Job)]
+    #[job(max_attempts = 2)]
+    struct FailingJob {
+        message: String,
+    }
+
+    impl Perform for FailingJob {
+        async fn perform(self) -> Result<(), JobError> {
+            Err(JobError::failed("FailingJob", self.message))
+        }
+    }
+
+    async fn claimed(
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        payload: serde_json::Value,
+        max_attempts: i32,
+    ) -> JobRecord {
+        record::insert(pool, "default", name, &payload, 0, max_attempts)
+            .await
+            .unwrap();
+        record::claim_one(pool, &["default".to_string()], "worker")
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn status(pool: &sqlx::SqlitePool, id: i64) -> (String, Option<String>) {
+        sqlx::query_as("SELECT status, last_error FROM peninsular_jobs WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn run_record_handles_success_missing_handler_and_retries() {
+        let db = crate::testing::test_database().await.unwrap();
+        let Database::Sqlite(pool) = &db else {
+            panic!("expected sqlite");
+        };
+        record::ensure_schema(pool).await.unwrap();
+
+        let mut registry = JobRegistry::new();
+        registry.register::<OkJob>();
+        let ok_record = claimed(pool, "OkJob", serde_json::json!({}), 1).await;
+        let ok_id = ok_record.id;
+        WorkerPool::run_record(&db, &registry, ok_record, &[])
+            .await
+            .unwrap();
+        assert_eq!(status(pool, ok_id).await.0, "finished");
+
+        let missing_record = claimed(pool, "MissingJob", serde_json::json!({}), 1).await;
+        let missing_id = missing_record.id;
+        WorkerPool::run_record(&db, &registry, missing_record, &[])
+            .await
+            .unwrap();
+        let (missing_status, missing_error) = status(pool, missing_id).await;
+        assert_eq!(missing_status, "failed");
+        assert!(missing_error.unwrap().contains("not registered"));
+
+        registry.register::<FailingJob>();
+        let first = claimed(
+            pool,
+            "FailingJob",
+            serde_json::json!({ "message": "boom" }),
+            2,
+        )
+        .await;
+        let failing_id = first.id;
+        WorkerPool::run_record(&db, &registry, first, &[])
+            .await
+            .unwrap();
+        let (retry_status, retry_error) = status(pool, failing_id).await;
+        assert_eq!(retry_status, "pending");
+        assert_eq!(
+            retry_error.as_deref(),
+            Some("job `FailingJob` failed: boom")
+        );
+
+        let second = record::claim_one(pool, &["default".to_string()], "worker")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.id, failing_id);
+        assert_eq!(second.attempts, 2);
+        WorkerPool::run_record(&db, &registry, second, &[])
+            .await
+            .unwrap();
+        assert_eq!(status(pool, failing_id).await.0, "failed");
+    }
+
+    #[tokio::test]
+    async fn run_record_rejects_postgres_database() {
+        let db = Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let record = JobRecord {
+            id: 1,
+            queue_name: "default".into(),
+            job_name: "OkJob".into(),
+            payload: "{}".into(),
+            priority: 0,
+            status: "running".into(),
+            attempts: 1,
+            max_attempts: 1,
+            scheduled_at: String::new(),
+            locked_by: None,
+            locked_at: None,
+            finished_at: None,
+            last_error: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+
+        let result = WorkerPool::run_record(&db, &JobRegistry::new(), record, &[]).await;
+
+        assert!(matches!(result, Err(JobError::UnsupportedDialect)));
+    }
+}

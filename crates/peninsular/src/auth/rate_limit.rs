@@ -118,4 +118,34 @@ mod tests {
         assert!(!limiter.check("alice", 1, 60).await.unwrap());
         assert!(limiter.check("bob", 1, 60).await.unwrap());
     }
+
+    #[tokio::test]
+    async fn convenience_helpers_apply_their_limits() {
+        let limiter = MemoryRateLimiter::new();
+
+        for _ in 0..5 {
+            assert!(check_login_attempt(&limiter, "alice").await.unwrap());
+        }
+        assert!(!check_login_attempt(&limiter, "alice").await.unwrap());
+
+        for _ in 0..3 {
+            assert!(check_password_reset(&limiter, "bob").await.unwrap());
+        }
+        assert!(!check_password_reset(&limiter, "bob").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn poisoned_limiter_returns_error() {
+        let limiter = MemoryRateLimiter::new();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = limiter.inner.lock().unwrap();
+            panic!("poison the mutex");
+        }));
+        assert!(result.is_err());
+
+        let err = limiter.check("alice", 1, 60).await.unwrap_err();
+
+        assert!(matches!(err, RateLimitError::Poisoned));
+        assert_eq!(err.to_string(), "rate limiter lock poisoned");
+    }
 }

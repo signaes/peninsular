@@ -346,4 +346,57 @@ mod tests {
         let invalidated = store.find_by_id(&db, &session_id).await.unwrap().unwrap();
         assert!(invalidated.invalidated_at.is_some());
     }
+
+    #[tokio::test]
+    async fn invalidate_all_for_user_invalidates_every_session() {
+        let (db, _user) = setup_db().await;
+        let store = SqlxSessionStore;
+        let expires_at = Utc::now() + chrono::Duration::hours(1);
+        let first = store.create(&db, "u1", expires_at).await.unwrap();
+        let second = store.create(&db, "u1", expires_at).await.unwrap();
+
+        store.invalidate_all_for_user(&db, "u1").await.unwrap();
+
+        for id in [first, second] {
+            let record = store.find_by_id(&db, &id).await.unwrap().unwrap();
+            assert!(record.invalidated_at.is_some());
+        }
+    }
+
+    #[tokio::test]
+    async fn sqlite_store_rejects_postgres_database() {
+        let db = Database::Postgres(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://localhost/test")
+                .unwrap(),
+        );
+        let store = SqlxSessionStore;
+        let expires_at = Utc::now();
+
+        assert!(matches!(
+            store.create(&db, "u1", expires_at).await,
+            Err(DbError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            store.find_by_id(&db, "id").await,
+            Err(DbError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            store.invalidate(&db, "id").await,
+            Err(DbError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            store.invalidate_all_for_user(&db, "u1").await,
+            Err(DbError::UnsupportedOperation)
+        ));
+
+        let mut user = TestUser {
+            id: "u1".to_string(),
+            auth_version: 1,
+        };
+        assert!(matches!(
+            user.increment_auth_version(&db).await,
+            Err(DbError::UnsupportedOperation)
+        ));
+    }
 }
