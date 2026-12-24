@@ -255,9 +255,7 @@ mod tests {
 
     async fn test_pool() -> sqlx::SqlitePool {
         let db = crate::testing::test_database().await.unwrap();
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite");
-        };
+        let Database::Sqlite(pool) = db;
         ensure_schema(&pool).await.unwrap();
         pool
     }

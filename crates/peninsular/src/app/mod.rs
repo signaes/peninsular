@@ -79,9 +79,7 @@ mod tests {
     }
 
     async fn create_tables(db: &crate::db::Database) {
-        let crate::db::Database::Sqlite(pool) = db else {
-            panic!("expected sqlite database");
-        };
+        let crate::db::Database::Sqlite(pool) = db;
 
         sqlx::query(
             "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
@@ -297,44 +295,4 @@ mod tests {
         assert_eq!(app.state().i18n.t("missing"), "missing");
     }
 
-    #[tokio::test]
-    #[serial]
-    async fn context_transaction_returns_unsupported_for_postgres() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut config = crate::config::Config::load_from(dir.path()).unwrap();
-        config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
-        config.jobs_database_url = format!("sqlite:{}", dir.path().join("jobs.db").display());
-        let app = Application::new(config).await.unwrap();
-        let mut state = app.state();
-        state.db = crate::db::Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let ctx = ControllerContext::new(state, crate::session::Session::default());
-
-        let result: Result<(), crate::db::DbError> = ctx.transaction(async |_| Ok(())).await;
-
-        assert!(matches!(
-            result,
-            Err(crate::db::DbError::UnsupportedOperation)
-        ));
-
-        let mut state = app.state();
-        let pg_jobs = crate::db::Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        state.jobs_db = pg_jobs;
-        let ctx = ControllerContext::new(state, crate::session::Session::default());
-        assert!(matches!(
-            ctx.enqueue(TestJob { value: 1 }).await,
-            Err(crate::Error::Job(_))
-        ));
-        assert!(matches!(
-            ctx.enqueue_on("mail", TestJob { value: 1 }).await,
-            Err(crate::Error::Job(_))
-        ));
-    }
 }

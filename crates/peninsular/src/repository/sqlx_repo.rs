@@ -11,9 +11,8 @@ use crate::repository::{BoxFuture, Paginated, Query, Repository, SqlxModel, Sqlx
 
 /// Default SQLx repository for SQLite.
 ///
-/// Holds a borrow of the shared [`Database`](crate::db::Database) handle. In M1
-/// this implementation only supports SQLite; attempting to use it with Postgres
-/// returns [`DbError::UnsupportedOperation`].
+/// Holds a borrow of the shared [`Database`](crate::db::Database) handle, which
+/// only supports SQLite.
 pub struct SqlxRepository<'db, T: SqlxModel> {
     db: &'db Database,
     _phantom: PhantomData<T>,
@@ -47,9 +46,7 @@ impl<'db, T: SqlxModel> SqlxRepository<'db, T> {
     where
         F: for<'tx> FnOnce(&'tx mut SqlxTxRepository<'tx, T>) -> BoxFuture<'tx, Result<R, DbError>>,
     {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let mut tx = pool.begin().await?;
         let mut tx_repo = SqlxTxRepository::new(&mut tx);
@@ -72,9 +69,7 @@ impl<'db, T: SqlxModel> SqlxRepository<'db, T> {
 
 impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     async fn find_by_id(&mut self, id: T::Id) -> Result<Option<T>, DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let sql = select_sql::<T>();
         let row = sqlx::query_as::<_, T>(&sql)
@@ -86,9 +81,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn find_all(&mut self, query: Query) -> Result<Paginated<Vec<T>>, DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let total = self.count_with_query(&query).await?;
         let (sql, args) = build_select_sql::<T>(&query);
@@ -111,9 +104,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn insert(&mut self, model: &mut T) -> Result<(), DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let sql = insert_sql::<T>();
         let query = sqlx::query(&sql);
@@ -125,9 +116,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn update(&mut self, model: &T) -> Result<(), DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let sql = update_sql::<T>();
         let query = sqlx::query(&sql);
@@ -138,9 +127,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn delete(&mut self, model: &T) -> Result<(), DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let sql = delete_sql::<T>();
         sqlx::query(&sql).bind(model.id()).execute(pool).await?;
@@ -149,9 +136,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn count(&mut self) -> Result<i64, DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let sql = count_sql::<T>();
         let (count,) = sqlx::query_as::<_, (i64,)>(&sql).fetch_one(pool).await?;
@@ -160,9 +145,7 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
     }
 
     async fn count_with_query(&mut self, query: &Query) -> Result<i64, DbError> {
-        let Database::Sqlite(pool) = self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = self.db;
 
         let (sql, args) = count_sql_with_query::<T>(query);
         let (count,) = sqlx::query_as_with::<_, (i64,), _>(&sql, args)

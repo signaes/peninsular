@@ -105,9 +105,9 @@ pub async fn sign_in_tracked<Store: SessionStore>(
 /// ```text
 /// id             TEXT PRIMARY KEY
 /// user_id        TEXT NOT NULL
-/// expires_at     TIMESTAMPTZ NOT NULL
-/// invalidated_at TIMESTAMPTZ
-/// created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+/// expires_at     DATETIME NOT NULL
+/// invalidated_at DATETIME
+/// created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct SqlxSessionStore;
@@ -121,17 +121,6 @@ impl SqlxSessionStore {
             expires_at DATETIME NOT NULL,
             invalidated_at DATETIME,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-    "#;
-
-    /// SQL to create the required table on Postgres.
-    pub const POSTGRES_SCHEMA: &'static str = r#"
-        CREATE TABLE IF NOT EXISTS sessions (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            expires_at TIMESTAMPTZ NOT NULL,
-            invalidated_at TIMESTAMPTZ,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
     "#;
 }
@@ -154,9 +143,6 @@ impl SessionStore for SqlxSessionStore {
                     .execute(pool)
                     .await?;
             }
-            Database::Postgres(_pool) => {
-                return Err(DbError::UnsupportedOperation);
-            }
         }
 
         Ok(id)
@@ -178,7 +164,6 @@ impl SessionStore for SqlxSessionStore {
 
                 Ok(row.map(Into::into))
             }
-            Database::Postgres(_pool) => Err(DbError::UnsupportedOperation),
         }
     }
 
@@ -189,9 +174,6 @@ impl SessionStore for SqlxSessionStore {
                     .bind(session_id)
                     .execute(pool)
                     .await?;
-            }
-            Database::Postgres(_pool) => {
-                return Err(DbError::UnsupportedOperation);
             }
         }
 
@@ -207,9 +189,6 @@ impl SessionStore for SqlxSessionStore {
                 .bind(user_id)
                 .execute(pool)
                 .await?;
-            }
-            Database::Postgres(_pool) => {
-                return Err(DbError::UnsupportedOperation);
             }
         }
 
@@ -364,40 +343,4 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn sqlite_store_rejects_postgres_database() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let store = SqlxSessionStore;
-        let expires_at = Utc::now();
-
-        assert!(matches!(
-            store.create(&db, "u1", expires_at).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            store.find_by_id(&db, "id").await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            store.invalidate(&db, "id").await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            store.invalidate_all_for_user(&db, "u1").await,
-            Err(DbError::UnsupportedOperation)
-        ));
-
-        let mut user = TestUser {
-            id: "u1".to_string(),
-            auth_version: 1,
-        };
-        assert!(matches!(
-            user.increment_auth_version(&db).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-    }
 }

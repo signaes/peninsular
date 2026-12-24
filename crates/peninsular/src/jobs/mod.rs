@@ -70,9 +70,7 @@ pub async fn enqueue_on<J: Job>(
     queue_name: &str,
     job: J,
 ) -> Result<i64, JobError> {
-    let crate::db::Database::Sqlite(pool) = db else {
-        return Err(JobError::UnsupportedDialect);
-    };
+    let crate::db::Database::Sqlite(pool) = db;
 
     record::ensure_schema(pool).await?;
 
@@ -92,9 +90,7 @@ pub async fn drain_once(
     registry: &JobRegistry,
     queues: &[String],
 ) -> Result<usize, JobError> {
-    let crate::db::Database::Sqlite(pool) = db else {
-        return Err(JobError::UnsupportedDialect);
-    };
+    let crate::db::Database::Sqlite(pool) = db;
 
     record::ensure_schema(pool).await?;
 
@@ -153,26 +149,4 @@ mod tests {
         assert_eq!(*COUNTER.lock().unwrap(), 5);
     }
 
-    #[tokio::test]
-    async fn job_helpers_reject_postgres_database() {
-        let db = crate::db::Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let registry = JobRegistry::new();
-
-        assert!(matches!(
-            enqueue(&db, BumpCounter { amount: 1 }).await,
-            Err(JobError::UnsupportedDialect)
-        ));
-        assert!(matches!(
-            enqueue_on(&db, "mail", BumpCounter { amount: 1 }).await,
-            Err(JobError::UnsupportedDialect)
-        ));
-        assert!(matches!(
-            drain_once(&db, &registry, &[]).await,
-            Err(JobError::UnsupportedDialect)
-        ));
-    }
 }

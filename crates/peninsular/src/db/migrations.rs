@@ -52,9 +52,6 @@ pub(crate) async fn ensure_migrations_table(db: &Database) -> Result<(), DbError
         Database::Sqlite(pool) => {
             sqlx::raw_sql(sql).execute(pool).await?;
         }
-        Database::Postgres(pool) => {
-            sqlx::raw_sql(sql).execute(pool).await?;
-        }
     }
 
     Ok(())
@@ -65,7 +62,6 @@ pub(crate) async fn applied_versions(db: &Database) -> Result<HashSet<i64>, DbEr
 
     let rows = match db {
         Database::Sqlite(pool) => sqlx::query_as::<_, (i64,)>(sql).fetch_all(pool).await?,
-        Database::Postgres(pool) => sqlx::query_as::<_, (i64,)>(sql).fetch_all(pool).await?,
     };
 
     Ok(rows.into_iter().map(|row| row.0).collect())
@@ -136,22 +132,6 @@ async fn apply_migration(db: &Database, migration: &Migration) -> Result<(), DbE
                 .map_err(|err| DbError::MigrationFailed(migration.name.clone(), err))?;
 
             sqlx::query("INSERT INTO __peninsular_migrations (version, name) VALUES (?, ?)")
-                .bind(migration.version)
-                .bind(&migration.name)
-                .execute(&mut *transaction)
-                .await?;
-
-            transaction.commit().await?;
-        }
-        Database::Postgres(pool) => {
-            let mut transaction = pool.begin().await?;
-
-            sqlx::raw_sql(&sql)
-                .execute(&mut *transaction)
-                .await
-                .map_err(|err| DbError::MigrationFailed(migration.name.clone(), err))?;
-
-            sqlx::query("INSERT INTO __peninsular_migrations (version, name) VALUES ($1, $2)")
                 .bind(migration.version)
                 .bind(&migration.name)
                 .execute(&mut *transaction)

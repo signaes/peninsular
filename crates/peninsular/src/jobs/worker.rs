@@ -43,9 +43,7 @@ impl WorkerPool {
     where
         F: std::future::Future<Output = ()>,
     {
-        let Database::Sqlite(pool) = &self.db else {
-            return Err(JobError::UnsupportedDialect);
-        };
+        let Database::Sqlite(pool) = &self.db;
 
         record::ensure_schema(pool).await?;
 
@@ -106,9 +104,7 @@ impl WorkerPool {
     }
 
     async fn claim_one(&self) -> Result<Option<JobRecord>, JobError> {
-        let Database::Sqlite(pool) = &self.db else {
-            return Err(JobError::UnsupportedDialect);
-        };
+        let Database::Sqlite(pool) = &self.db;
 
         record::claim_one(pool, &self.config.queues, &self.worker_id).await
     }
@@ -120,9 +116,7 @@ impl WorkerPool {
         record: JobRecord,
         retry_delays: &[Duration],
     ) -> Result<(), JobError> {
-        let Database::Sqlite(pool) = db else {
-            return Err(JobError::UnsupportedDialect);
-        };
+        let Database::Sqlite(pool) = db;
 
         let name = record.job_name.clone();
         let payload = record::deserialize_payload(&record)?;
@@ -310,48 +304,4 @@ mod tests {
         assert!(finished);
     }
 
-    #[tokio::test]
-    async fn worker_pool_rejects_postgres_database() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let worker = WorkerPool::new(db, JobRegistry::new(), QueueConfig::default());
-
-        assert!(matches!(
-            worker.run().await,
-            Err(JobError::UnsupportedDialect)
-        ));
-    }
-
-    #[tokio::test]
-    async fn run_record_rejects_postgres_database() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let record = JobRecord {
-            id: 1,
-            queue_name: "default".into(),
-            job_name: "OkJob".into(),
-            payload: "{}".into(),
-            priority: 0,
-            status: "running".into(),
-            attempts: 1,
-            max_attempts: 1,
-            scheduled_at: String::new(),
-            locked_by: None,
-            locked_at: None,
-            finished_at: None,
-            last_error: None,
-            created_at: String::new(),
-            updated_at: String::new(),
-        };
-
-        let result = WorkerPool::run_record(&db, &JobRegistry::new(), record, &[]).await;
-
-        assert!(matches!(result, Err(JobError::UnsupportedDialect)));
-    }
 }

@@ -129,9 +129,7 @@ impl ControllerContext {
     where
         F: for<'tx> AsyncFnOnce(&'tx mut SqlxTransaction<'tx>) -> Result<T, DbError>,
     {
-        let Database::Sqlite(pool) = &self.db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = &self.db;
 
         let mut tx = pool.begin().await?;
         let mut ctx = SqlxTransaction::new(&mut tx);

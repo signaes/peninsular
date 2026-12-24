@@ -244,16 +244,16 @@ where
     Ok(true)
 }
 
-/// Default SQLx implementation of `ResetTokenStore` for SQLite/Postgres.
+/// Default SQLx implementation of `ResetTokenStore` for SQLite.
 ///
 /// Expects a table named `password_reset_tokens` with columns:
 ///
 /// ```text
 /// token_hash TEXT PRIMARY KEY
 /// user_id    TEXT NOT NULL
-/// expires_at TIMESTAMPTZ NOT NULL
-/// used_at    TIMESTAMPTZ
-/// created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+/// expires_at DATETIME NOT NULL
+/// used_at    DATETIME
+/// created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct SqlxResetTokenStore;
@@ -267,17 +267,6 @@ impl SqlxResetTokenStore {
             expires_at DATETIME NOT NULL,
             used_at DATETIME,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-    "#;
-
-    /// SQL to create the required table on Postgres.
-    pub const POSTGRES_SCHEMA: &'static str = r#"
-        CREATE TABLE IF NOT EXISTS password_reset_tokens (
-            token_hash TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            expires_at TIMESTAMPTZ NOT NULL,
-            used_at TIMESTAMPTZ,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
     "#;
 }
@@ -301,9 +290,6 @@ impl ResetTokenStore for SqlxResetTokenStore {
                 .execute(pool)
                 .await?;
             }
-            Database::Postgres(_pool) => {
-                return Err(DbError::UnsupportedOperation);
-            }
         }
 
         Ok(())
@@ -325,7 +311,6 @@ impl ResetTokenStore for SqlxResetTokenStore {
 
                 Ok(row.map(Into::into))
             }
-            Database::Postgres(_pool) => Err(DbError::UnsupportedOperation),
         }
     }
 
@@ -338,9 +323,6 @@ impl ResetTokenStore for SqlxResetTokenStore {
                 .bind(token_hash)
                 .execute(pool)
                 .await?;
-            }
-            Database::Postgres(_pool) => {
-                return Err(DbError::UnsupportedOperation);
             }
         }
 
@@ -591,30 +573,6 @@ mod tests {
                 .await
                 .unwrap()
         );
-    }
-
-    #[tokio::test]
-    async fn sqlite_store_rejects_postgres_database() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let store = SqlxResetTokenStore;
-        let expires_at = Utc::now();
-
-        assert!(matches!(
-            store.create(&db, "u1", "hash", expires_at).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            store.find_by_token_hash(&db, "hash").await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            store.mark_used(&db, "hash").await,
-            Err(DbError::UnsupportedOperation)
-        ));
     }
 
     #[tokio::test]

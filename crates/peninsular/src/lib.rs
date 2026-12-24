@@ -1,6 +1,6 @@
 //! Peninsular — a personal, Rails/Django-inspired web framework for Rust.
 //!
-//! Built on Axum, SQLx, SQLite/Postgres, and the `insular` HTML component
+//! Built on Axum, SQLx, SQLite, and the `insular` HTML component
 //! library. See `ARCHITECTURE.md` for design decisions.
 
 #![forbid(unsafe_code)]

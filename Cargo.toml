@@ -17,11 +17,9 @@ insular = { path = "../insular/crates/insular" }
 mrk = { path = "../mrk" }
 axum = { version = "0.8" }
 sqlx = { version = "0.8", default-features = false, features = [
-    "runtime-tokio-rustls",
+    "runtime-tokio",
     "macros",
-    "any",
     "sqlite",
-    "postgres",
     "migrate",
     "uuid",
     "chrono",

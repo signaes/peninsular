@@ -9,9 +9,6 @@ mod migrations;
 pub enum Dialect {
     /// SQLite dialect.
     Sqlite,
-
-    /// PostgreSQL dialect.
-    Postgres,
 }
 
 impl Dialect {
@@ -19,8 +16,6 @@ impl Dialect {
     pub fn from_url(url: &str) -> Option<Self> {
         if url.starts_with("sqlite:") {
             Some(Self::Sqlite)
-        } else if url.starts_with("postgres://") || url.starts_with("postgresql://") {
-            Some(Self::Postgres)
         } else {
             None
         }
@@ -30,19 +25,15 @@ impl Dialect {
     pub fn migrations_dir(self) -> &'static str {
         match self {
             Self::Sqlite => "sqlite",
-            Self::Postgres => "postgres",
         }
     }
 }
 
-/// A database handle wrapping either a SQLite or Postgres pool.
+/// A database handle wrapping a SQLite pool.
 #[derive(Debug, Clone)]
 pub enum Database {
     /// SQLite connection pool.
     Sqlite(sqlx::SqlitePool),
-
-    /// PostgreSQL connection pool.
-    Postgres(sqlx::PgPool),
 }
 
 /// Errors that can occur while connecting or running migrations.
@@ -104,11 +95,6 @@ impl Database {
 
                 Ok(Self::Sqlite(pool))
             }
-            Dialect::Postgres => {
-                let pool = sqlx::PgPool::connect(url).await?;
-
-                Ok(Self::Postgres(pool))
-            }
         }
     }
 
@@ -116,7 +102,6 @@ impl Database {
     pub fn dialect(&self) -> Dialect {
         match self {
             Self::Sqlite(_) => Dialect::Sqlite,
-            Self::Postgres(_) => Dialect::Postgres,
         }
     }
 
@@ -216,31 +201,14 @@ mod tests {
             Database::connect(&bad_url).await,
             Err(DbError::Sqlx(sqlx::Error::Io(_)))
         ));
-        assert_eq!(Dialect::Postgres.migrations_dir(), "postgres");
-    }
-
-    #[tokio::test]
-    async fn dialect_reports_postgres_for_lazy_pool() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-
-        assert_eq!(db.dialect(), Dialect::Postgres);
+        assert_eq!(Dialect::Sqlite.migrations_dir(), "sqlite");
     }
 
     #[tokio::test]
     async fn dialect_from_url_recognizes_schemes() {
         assert_eq!(Dialect::from_url("sqlite:./app.db"), Some(Dialect::Sqlite));
-        assert_eq!(
-            Dialect::from_url("postgres://localhost/app"),
-            Some(Dialect::Postgres)
-        );
-        assert_eq!(
-            Dialect::from_url("postgresql://localhost/app"),
-            Some(Dialect::Postgres)
-        );
+        assert_eq!(Dialect::from_url("postgres://localhost/app"), None);
+        assert_eq!(Dialect::from_url("postgresql://localhost/app"), None);
         assert_eq!(Dialect::from_url("mysql://localhost/app"), None);
     }
 

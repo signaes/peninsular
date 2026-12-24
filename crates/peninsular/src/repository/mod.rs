@@ -117,7 +117,6 @@ mod tests {
     async fn sqlite_pool(db: &Database) -> &sqlx::SqlitePool {
         match db {
             Database::Sqlite(pool) => pool,
-            _ => panic!("expected sqlite database"),
         }
     }
 
@@ -333,52 +332,6 @@ mod tests {
 
         assert!(result.is_err());
         assert_eq!(repo.count().await.unwrap(), 0);
-    }
-
-    #[tokio::test]
-    async fn repository_returns_unsupported_operation_for_postgres() {
-        let db = Database::Postgres(
-            sqlx::postgres::PgPoolOptions::new()
-                .connect_lazy("postgres://localhost/test")
-                .unwrap(),
-        );
-        let mut repo = SqlxRepository::<User>::new(&db);
-        let mut user = User {
-            id: 1,
-            name: "Ada".to_string(),
-            email: "ada@example.com".to_string(),
-        };
-
-        assert!(matches!(
-            repo.find_by_id(1).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.find_all(Query::all()).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.insert(&mut user).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.update(&user).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.delete(&user).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.count().await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        assert!(matches!(
-            repo.count_with_query(&Query::all()).await,
-            Err(DbError::UnsupportedOperation)
-        ));
-        let result: Result<(), DbError> = repo.transaction(|_| Box::pin(async { Ok(()) })).await;
-        assert!(matches!(result, Err(DbError::UnsupportedOperation)));
     }
 
     #[tokio::test]
