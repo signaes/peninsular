@@ -50,10 +50,7 @@ mod tests {
         let db = Database::connect(&format!("sqlite:{}", root.path().join("test.db").display()))
             .await
             .unwrap();
-        let pool = match db {
-            Database::Sqlite(pool) => pool,
-            _ => panic!("expected sqlite"),
-        };
+        let Database::Sqlite(pool) = db;
         let row: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM things")
             .fetch_one(&pool)
             .await

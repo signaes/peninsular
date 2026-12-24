@@ -398,9 +398,7 @@ mod tests {
         app.put_form("/echo", &body).await.unwrap().assert_ok();
         app.delete("/echo").await.unwrap().assert_ok();
 
-        let crate::db::Database::Sqlite(pool) = app.db() else {
-            panic!("expected sqlite");
-        };
+        let crate::db::Database::Sqlite(pool) = app.db();
         sqlx::query(
             "CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
         )

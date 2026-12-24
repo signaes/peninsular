@@ -369,9 +369,7 @@ mod tests {
         }
 
         async fn find_by_email(db: &Database, email: &str) -> Result<Option<Self>, DbError> {
-            let Database::Sqlite(pool) = db else {
-                return Err(DbError::UnsupportedOperation);
-            };
+            let Database::Sqlite(pool) = db;
 
             let row: Option<(String, String, String)> =
                 sqlx::query_as("SELECT id, email, password_hash FROM test_users WHERE email = ?")
@@ -387,9 +385,7 @@ mod tests {
         }
 
         async fn find_by_id(db: &Database, id: Self::Id) -> Result<Option<Self>, DbError> {
-            let Database::Sqlite(pool) = db else {
-                return Err(DbError::UnsupportedOperation);
-            };
+            let Database::Sqlite(pool) = db;
 
             let row: Option<(String, String, String)> =
                 sqlx::query_as("SELECT id, email, password_hash FROM test_users WHERE id = ?")
@@ -405,9 +401,7 @@ mod tests {
         }
 
         async fn update_password_hash(&mut self, db: &Database, hash: &str) -> Result<(), DbError> {
-            let Database::Sqlite(pool) = db else {
-                return Err(DbError::UnsupportedOperation);
-            };
+            let Database::Sqlite(pool) = db;
 
             sqlx::query("UPDATE test_users SET password_hash = ? WHERE id = ?")
                 .bind(hash)
@@ -422,9 +416,7 @@ mod tests {
 
     async fn setup_db() -> Database {
         let db = crate::testing::test_database().await.unwrap();
-        let Database::Sqlite(pool) = &db else {
-            panic!("expected sqlite");
-        };
+        let Database::Sqlite(pool) = &db;
 
         sqlx::query(
             "CREATE TABLE test_users (

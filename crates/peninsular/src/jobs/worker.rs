@@ -209,9 +209,7 @@ mod tests {
     #[tokio::test]
     async fn run_record_handles_success_missing_handler_and_retries() {
         let db = crate::testing::test_database().await.unwrap();
-        let Database::Sqlite(pool) = &db else {
-            panic!("expected sqlite");
-        };
+        let Database::Sqlite(pool) = &db;
         record::ensure_schema(pool).await.unwrap();
 
         let mut registry = JobRegistry::new();
@@ -266,9 +264,7 @@ mod tests {
     #[tokio::test]
     async fn worker_pool_runs_jobs_until_shutdown() {
         let db = crate::testing::test_database().await.unwrap();
-        let Database::Sqlite(pool) = &db else {
-            panic!("expected sqlite");
-        };
+        let Database::Sqlite(pool) = &db;
         let query_pool = pool.clone();
         record::ensure_schema(pool).await.unwrap();
         record::insert(pool, "default", "OkJob", &serde_json::json!({}), 0, 1)

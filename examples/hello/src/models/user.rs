@@ -29,9 +29,7 @@ impl PasswordResetUser for User {
     }
 
     async fn find_by_email(db: &Database, email: &str) -> Result<Option<Self>, DbError> {
-        let Database::Sqlite(pool) = db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = db;
 
         let row: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = ?")
             .bind(email)
@@ -42,9 +40,7 @@ impl PasswordResetUser for User {
     }
 
     async fn find_by_id(db: &Database, id: Self::Id) -> Result<Option<Self>, DbError> {
-        let Database::Sqlite(pool) = db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = db;
 
         let row: Option<User> = sqlx::query_as("SELECT * FROM users WHERE id = ?")
             .bind(id)
@@ -55,9 +51,7 @@ impl PasswordResetUser for User {
     }
 
     async fn update_password_hash(&mut self, db: &Database, hash: &str) -> Result<(), DbError> {
-        let Database::Sqlite(pool) = db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = db;
 
         sqlx::query(
             "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -82,9 +76,7 @@ impl AuthVersion for User {
     }
 
     async fn increment_auth_version(&mut self, db: &Database) -> Result<(), DbError> {
-        let Database::Sqlite(pool) = db else {
-            return Err(DbError::UnsupportedOperation);
-        };
+        let Database::Sqlite(pool) = db;
 
         sqlx::query(
             "UPDATE users SET auth_version = auth_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",

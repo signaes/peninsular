@@ -239,9 +239,7 @@ mod tests {
         }
 
         async fn increment_auth_version(&mut self, db: &Database) -> Result<(), DbError> {
-            let Database::Sqlite(pool) = db else {
-                return Err(DbError::UnsupportedOperation);
-            };
+            let Database::Sqlite(pool) = db;
 
             sqlx::query("UPDATE test_auth_users SET auth_version = auth_version + 1 WHERE id = ?")
                 .bind(&self.id)
@@ -255,9 +253,7 @@ mod tests {
 
     async fn setup_db() -> (Database, TestUser) {
         let db = crate::testing::test_database().await.unwrap();
-        let Database::Sqlite(pool) = &db else {
-            panic!("expected sqlite");
-        };
+        let Database::Sqlite(pool) = &db;
 
         sqlx::query(
             "CREATE TABLE test_auth_users (

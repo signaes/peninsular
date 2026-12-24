@@ -144,9 +144,7 @@ mod tests {
 
         assert_eq!(db.dialect(), Dialect::Sqlite);
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
             .fetch_one(&pool)
@@ -165,9 +163,7 @@ mod tests {
 
         db.ensure_migrations_table().await.unwrap();
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '__peninsular_migrations'",
@@ -235,9 +231,7 @@ mod tests {
 
         db.run_migrations(root.path()).await.unwrap();
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let columns: Vec<String> =
             sqlx::query_scalar("SELECT name FROM pragma_table_info('users') ORDER BY cid")
@@ -266,9 +260,7 @@ mod tests {
         db.run_migrations(root.path()).await.unwrap();
         db.run_migrations(root.path()).await.unwrap();
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM __peninsular_migrations")
             .fetch_one(&pool)
@@ -296,9 +288,7 @@ mod tests {
         let err = db.run_migrations(root.path()).await.unwrap_err();
         assert!(matches!(err, DbError::MigrationFailed(_, _)));
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let table_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'broken'",
@@ -384,9 +374,7 @@ mod tests {
 
         db.run_migrations(root.path()).await.unwrap();
 
-        let Database::Sqlite(pool) = db else {
-            panic!("expected sqlite pool");
-        };
+        let Database::Sqlite(pool) = db;
 
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '__peninsular_migrations'",
