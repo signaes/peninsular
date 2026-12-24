@@ -175,10 +175,28 @@
 
 ## Start here
 
-1. Read `ARCHITECTURE.md` for the current design and locked decisions.
-2. Follow the general and Rust principles blocks above; they are the source of truth for coding rules.
-3. Check the current milestone in `ARCHITECTURE.md` and `git log`.
-4. Write the test first, then the implementation.
+1. Read `ARCHITECTURE.md` for the current design and locked decisions, check the current milestone, and inspect `git log` and the trailchart board (`tt list`).
+2. The managed principles blocks above are the source of truth for coding rules; never edit inside the `principles:begin` / `principles:end` markers (`principles` owns those bytes, pinned by `principles.lock`).
+3. Write the test first, then the implementation.
+
+## Repository layout
+
+- `crates/peninsular` — framework library: config, db/migrations, model, repository, controller, view, session, csrf, auth, email, validation, i18n, jobs, testing.
+- `crates/peninsular-macros` — `#[derive(CrudModel)]`, `#[derive(Job)]`, and `embed_views!`.
+- `crates/peninsular-cli` — the `peninsular` binary (`new`, `convert`, `serve`, `migrate`, `test`, `docs`, `jobs`, `generate`).
+- `examples/hello` — demo app exercising auth, password reset, repositories, and background jobs.
+- `docs/` — user-facing guides; `ARCHITECTURE.md` — locked design record; `trailchart/main/` — file-mode board.
+- Sibling crates `insular` and `mrk*` are wired through workspace paths and `[patch.crates-io]`.
+
+## Domain invariants and gotchas
+
+- Runtime database support is SQLite only: `db::Dialect` has only `Sqlite`, `Database` wraps a SQLite pool, and `SqlxModel`, repositories, and jobs are SQLite-specific. Some docs and CLI generators still mention Postgres (tracked on the board); the code wins.
+- Controllers persist through `ControllerContext::repository::<T>()` (or `ctx.transaction` for multi-model work), never raw database access.
+- Models derive `CrudModel` with `#[table = "..."]` and exactly one `#[primary_key]`; migrations live in `migrations/sqlite/NNN_name.sql` and apply in version order inside a transaction.
+- Jobs use a dedicated queue database (`jobs_database_url`, default derived from the app DB by inserting `_jobs`) and a separate worker binary; `ControllerContext::enqueue` writes to the queue DB.
+- Configuration merges `Peninsular.toml` + `config/<env>.toml` + `PENINSULAR_*` env overrides; `.env` is loaded automatically; `sessions.secure_cookies` defaults true only in production.
+- Sessions are signed cookies backed by a deterministic `BTreeMap`; CSRF tokens reject safe HTTP methods and rotate on sign-in; password-reset tokens are stored hashed.
+- Views are `insular` templates under `app/views/` (`pages/`, `components/`, `layouts/`); `embed_views!` embeds them in release builds.
 
 ## Working rules
 
@@ -198,15 +216,11 @@ cargo test --workspace
 cargo doc --workspace --no-deps
 ```
 
-The principles blocks above define the full quality gates, including the coverage gate; this section lists the repository's current check commands. Optionally run `cargo machete` to detect unused dependencies.
-
-## Project notes
-
-- Keep database access in one crate module, with one module per concept, and use newtypes for identifiers in the public API.
-- Keep `lib.rs` and `main.rs` thin; put implementations in focused modules and follow the layered design in `ARCHITECTURE.md`.
+Also run `principles check` and `tt check --dir .`. Optionally run `cargo machete` to detect unused dependencies. Coverage is measured with `cargo llvm-cov --workspace --all-targets --fail-under-lines 100 --fail-under-functions 100`; it is not yet wired into `scripts/check.sh` (the coverage gap is tracked on the board).
 
 ## Review checklist
 
-- [ ] `just check` or `./scripts/check.sh` passes, including the principles coverage gate.
+- [ ] `just check` or `./scripts/check.sh` passes; `principles check` and `tt check --dir .` pass.
+- [ ] Coverage meets GEN-19/RUST-15 or exclusions are documented.
 - [ ] No new dependency without an entry in `ARCHITECTURE.md`.
 - [ ] `ARCHITECTURE.md` reflects what was actually built.
