@@ -15,7 +15,7 @@ peninsular = { path = "crates/peninsular", version = "0.1.0" }
 peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0" }
 insular = { path = "../insular/crates/insular" }
 mrk = { path = "../mrk" }
-axum = { version = "0.8" }
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "query", "tokio"] }
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio",
     "macros",
@@ -24,26 +24,34 @@ sqlx = { version = "0.8", default-features = false, features = [
     "uuid",
     "chrono",
 ] }
-tokio = { version = "1.40", features = ["full"] }
+tokio = { version = "1.40", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "signal",
+    "time",
+    "sync",
+    "fs",
+] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 serde_urlencoded = "0.7"
-toml = { version = "0.8" }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
 tracing = { version = "0.1" }
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 thiserror = { version = "2.0" }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["trace", "fs"] }
+tower-http = { version = "0.6", features = ["trace"] }
 tower-cookies = { version = "0.11" }
 dotenvy = { version = "0.15" }
 clap = { version = "4.5", features = ["derive"] }
 anyhow = { version = "1.0" }
 rand = { version = "0.8" }
 base64 = { version = "0.22" }
-cookie = { version = "0.18", features = ["secure", "percent-encode"] }
+cookie = { version = "0.18", features = ["signed", "key-expansion"] }
 sha2 = { version = "0.10" }
-uuid = { version = "1.11", features = ["v4", "serde"] }
-chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.11", features = ["v4"] }
+chrono = { version = "0.4" }
 bcrypt = "0.15"
 proc-macro2 = "1.0"
 quote = "1.0"
