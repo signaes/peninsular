@@ -63,6 +63,10 @@ fn expand_with_root(input: TokenStream2, manifest_dir: &Path) -> Result<TokenStr
             ::peninsular::View::load(::std::path::Path::new(#rel_root))
         }
 
+        /// Load the Peninsular view engine for this application.
+        ///
+        /// Release builds embed the views in the binary and unpack them to a
+        /// temporary directory on first call.
         #[cfg(not(debug_assertions))]
         pub fn view() -> ::std::result::Result<::peninsular::View, ::peninsular::ViewError> {
             use ::std::path::PathBuf;
