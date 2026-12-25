@@ -10,7 +10,7 @@ description = "Personal Rails/Django-inspired web framework for Rust"
 
 [dependencies]
 peninsular-macros = { workspace = true }
-insular = { workspace = true }
+insular = { workspace = true, default-features = false }
 mrk = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }
