@@ -299,5 +299,4 @@ mod tests {
         handle.await.unwrap().unwrap();
         assert!(finished);
     }
-
 }

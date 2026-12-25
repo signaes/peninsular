@@ -148,5 +148,4 @@ mod tests {
         assert_eq!(processed, 1);
         assert_eq!(*COUNTER.lock().unwrap(), 5);
     }
-
 }

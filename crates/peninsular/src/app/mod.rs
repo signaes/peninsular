@@ -294,5 +294,4 @@ mod tests {
 
         assert_eq!(app.state().i18n.t("missing"), "missing");
     }
-
 }

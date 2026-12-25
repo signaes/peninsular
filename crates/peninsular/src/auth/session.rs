@@ -338,5 +338,4 @@ mod tests {
             assert!(record.invalidated_at.is_some());
         }
     }
-
 }
