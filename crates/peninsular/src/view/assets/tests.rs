@@ -1,0 +1,114 @@
+use super::*;
+
+fn write_manifest(root: &std::path::Path, body: &str) {
+    let dist = root.join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("assets.json"), body).unwrap();
+}
+
+#[test]
+fn missing_manifest_keeps_logical_static_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(manifest.resolve_static("style.css"), "/static/style.css");
+    assert_eq!(
+        manifest.resolve_static("fonts/Inter.ttf"),
+        "/static/fonts/Inter.ttf"
+    );
+    assert_eq!(manifest.tokens_url(), None);
+}
+
+#[test]
+fn manifest_resolves_hashed_urls_and_keeps_unknown_entries_logical() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(
+        dir.path(),
+        r#"{
+            "/static/style.css": "/static/style.a0182bec.css",
+            "/static/fonts/Inter.ttf": "/static/fonts/Inter.29160a80.ttf",
+            "/insular-tokens.css": "/insular-tokens.deadbeef.css",
+            "/static/empty.css": ""
+        }"#,
+    );
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_static("style.css"),
+        "/static/style.a0182bec.css"
+    );
+    assert_eq!(
+        manifest.resolve_static("/fonts/Inter.ttf"),
+        "/static/fonts/Inter.29160a80.ttf"
+    );
+    assert_eq!(
+        manifest.resolve_static("fonts/Inter.ttf"),
+        "/static/fonts/Inter.29160a80.ttf"
+    );
+    assert_eq!(
+        manifest.resolve_static("fonts\\Inter.ttf"),
+        "/static/fonts/Inter.29160a80.ttf"
+    );
+    assert_eq!(
+        manifest.resolve_static("missing.css"),
+        "/static/missing.css"
+    );
+    assert_eq!(manifest.resolve_static("empty.css"), "/static/empty.css");
+    assert_eq!(manifest.tokens_url(), Some("/insular-tokens.deadbeef.css"));
+}
+
+#[test]
+fn tokens_file_on_disk_is_used_when_manifest_does_not_list_it() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(
+        dir.path(),
+        r#"{"/static/style.css": "/static/style.a0182bec.css"}"#,
+    );
+    std::fs::write(dir.path().join("dist/insular-tokens.css"), ":root {}").unwrap();
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(manifest.tokens_url(), Some("/insular-tokens.css"));
+}
+
+#[test]
+fn empty_tokens_entry_ignored_without_tokens_file() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(dir.path(), r#"{"/insular-tokens.css": ""}"#);
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(manifest.tokens_url(), None);
+}
+
+#[test]
+fn malformed_manifest_reports_error_instead_of_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(dir.path(), "{not json");
+
+    let err = AssetManifest::load(dir.path()).unwrap_err();
+
+    assert!(matches!(err, ViewError::Manifest { .. }));
+    assert!(err.to_string().contains("asset manifest error"));
+}
+
+#[test]
+fn non_object_manifest_reports_error() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(dir.path(), r#"["/static/style.css"]"#);
+
+    let err = AssetManifest::load(dir.path()).unwrap_err();
+
+    assert!(matches!(err, ViewError::Manifest { .. }));
+}
+
+#[test]
+fn unreadable_manifest_reports_error() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("dist/assets.json")).unwrap();
+
+    let err = AssetManifest::load(dir.path()).unwrap_err();
+
+    assert!(matches!(err, ViewError::Manifest { .. }));
+}
