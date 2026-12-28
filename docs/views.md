@@ -74,6 +74,33 @@ string. A malformed manifest is a load error rather than a panic. The same
 manifest-backed `static(...)` is available in components rendered through
 `render_component`.
 
+### Serving built assets
+
+`Application` mounts the built assets from `<views root>/dist` as the router's
+fallback, so the framework serves them without any application route and
+`TestApp` gets the same mount for integration tests:
+
+- `/static/<path>` is served from `<views root>/dist/static/<path>`, so a
+  hashed URL such as `/static/style.a0182bec372289b2.css` resolves directly.
+- A logical name from `dist/assets.json` resolves to its built file: a request
+  for `/static/style.css` serves the hashed CSS, and
+  `/static/fonts/Inter.ttf` serves the hashed font.
+- `/insular-tokens.css` is served from `<views root>/dist/insular-tokens.css`
+  (or from the built tokens URL the manifest lists, which also resolves
+  directly).
+
+When the manifest is absent or has no entry for a logical name, the request
+falls back to `<views root>/dist/static/<name>`, so a non-hashed file still
+resolves. A missing `dist` directory, missing manifest, or missing file answers
+404 per request; the application still starts and serves its own routes. A
+malformed `assets.json` is still a load error.
+
+The mount is a fallback, not a route: any route the application mounts itself
+takes precedence, including a route under `/static/` or
+`/insular-tokens.css`. Built assets are served with content types from their
+extension (`text/css`, `font/ttf`, `image/svg+xml`, and common web asset types;
+unknown extensions use `application/octet-stream`).
+
 ## Design tokens stylesheet
 
 When `insular build` generates design tokens (from `insular.json` `css.tokens`

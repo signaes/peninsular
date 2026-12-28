@@ -65,7 +65,8 @@ impl Application {
             state.config.env.name()
         );
 
-        let router = Router::new();
+        // Assets are the fallback so application routes always take precedence.
+        let router = Router::new().fallback(super::assets::serve);
 
         Ok(Self { state, router })
     }
