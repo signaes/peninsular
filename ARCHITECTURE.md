@@ -26,7 +26,7 @@ Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits 
 | 3 | SQLite migrations | Diverged 2026-12-28: migrations live under `migrations/sqlite/` and apply in version order; dialect selection is removed. |
 | 4 | Repository trait + `#[derive(CrudModel)]` | Explicit SQLx queries underneath; derive removes boilerplate. |
 | 5 | View root at `app/views/` | Subdirectories: `pages/`, `components/`, `layouts/`. |
-| 6 | Small CLI in M0 | `peninsular new`, `serve`, `migrate`, `generate`. |
+| 6 | Small CLI in M0 | `peninsular new`, `dev`, `serve`, `migrate`, `generate`. |
 | 7 | Built-ins in M0 | Cookie sessions + flash, CSRF tokens, dev/prod error pages, auth scaffold (trait + route hook). |
 | 8 | Views carry the `mrk::Node` AST until response time | `Page` and `Fragment` wrap `Vec<mrk::Node>` so peninsular can apply layouts, middleware, and HTMX partials before stringification. Axum `IntoResponse` lives behind a feature flag. |
 
@@ -99,7 +99,8 @@ Public modules:
 ### `crates/peninsular-cli`
 
 - `peninsular new <name>` — scaffold a new app.
-- `peninsular serve` — load config, apply migrations, build views through `insular::Site`, start the app with `cargo run`, print the bind URL, and poll the views root to rebuild `dist` on changes.
+- `peninsular dev` — load config, apply migrations, run the fail-fast initial view build and in-process watch loop through `insular::dev::watch`, start the app with `cargo run`, print the bind URL, print rebuild outcomes, and bump `dist/.reload` after every build outcome.
+- `peninsular serve` — production entry: load config, apply migrations, run the app from a release build (`cargo run --release` or the built `target/release/<name>` binary), print the bind URL, and exit with the app's status; no view build, watcher, or reload.
 - `peninsular migrate` — run pending migrations.
 - `peninsular seed` — run the application-owned seed binary (`cargo run --bin seed`), which loads config, applies pending migrations, calls `seeds::run`, prints the report, and propagates its exit code.
 - `peninsular generate <scaffold|controller|model|migration>` — code generators.
@@ -110,7 +111,7 @@ Public modules:
 - `DATABASE_URL` must name a SQLite database:
   - `sqlite:./db/development.db` → SQLite with WAL, normal sync, 64MB cache.
 - Migrations live under `migrations/sqlite/NNN_name.sql`. The migration runner applies pending files in version order inside a transaction.
-- In development, `peninsular serve` runs migrations automatically unless `auto_migrate = false` in `Peninsular.toml`.
+- In development, `peninsular dev` runs migrations automatically unless `auto_migrate = false` in `Peninsular.toml`.
 - IDs are newtypes: e.g. `struct UserId(i64);`. The framework provides a `Id<T>` newtype to reduce repetition.
 
 ## View strategy
@@ -153,13 +154,16 @@ Public modules:
   `</body>` that opens `GET /__peninsular/dev/events` and calls
   `location.reload()` on the event. The route streams `text/event-stream`
   (via `axum::response::sse` with a `tokio_stream::wrappers::ReceiverStream`)
-  and polls the mtime/size of `dist/assets.json` and
-  `dist/insular-tokens.css` every 250 ms; a pure `assets_changed` comparison
-  decides when to send `data: reload`. Missing `dist` keeps the stream open
-  with keep-alives and emits when the build appears. The build watcher stays
-  in `insular dev --no-serve`; Peninsular never watches the views tree.
-  Fragments/partials never carry the script, and non-development environments
-  omit both the script and the route.
+  and polls the mtime/size of `dist/assets.json`,
+  `dist/insular-tokens.css`, and the `dist/.reload` stamp every 250 ms; a pure
+  `assets_changed` comparison decides when to send `data: reload`. Missing
+  `dist` keeps the stream open with keep-alives and emits when the build
+  appears. `peninsular dev` (2026-12-28, card main-0043) runs insular's
+  build/watch loop in-process through `insular::dev::watch` and increments
+  `dist/.reload` after every build outcome (Built or Failed) so template-only
+  rebuilds trigger the browser reload; Peninsular never watches the views tree
+  itself. Fragments/partials never carry the script, and non-development
+  environments omit both the script and the route.
 - In dev, templates are read from disk on each request. In release, the engine may cache parsed templates.
 
 ## Controller and routing strategy
@@ -248,7 +252,7 @@ Implemented:
 - `csrf` — token generation and validation.
 - `auth` — `Authenticate` trait + sign-in/sign-out/current-user helpers.
 - `hello` example with model, controller, views, migrations, and integration tests.
-- `peninsular-cli` commands: `new`, `serve`, `migrate`, `generate` (controller, model, migration, scaffold).
+- `peninsular-cli` commands: `new`, `dev`, `serve`, `migrate`, `generate` (controller, model, migration, scaffold).
 
 Still pending for M0:
 
@@ -265,7 +269,8 @@ Still pending for M0:
 - `Config` now stores `project_root` so `Application::new` can resolve migrations and views relative to the loaded config root instead of `std::env::current_dir()`.
 - `View::load` takes the view-root directory directly rather than the project root; the framework passes `config.views_root`.
 - `Controller` actions return `impl Future<Output = Result<Response, Error>> + Send` instead of `async fn` so generated route handlers satisfy Axum's `Handler` trait.
-- `peninsular serve` is the development server (2026-12-28, card main-0040): it requires `Peninsular.toml` and `Cargo.toml`, applies pending migrations, builds the configured views root through `insular::Site::load`/`Site::build` (peninsular-cli enables insular's `site` feature; the runtime crate keeps it off), starts `cargo run` and propagates its exit code, prints the bind URL, and polls the views root to rebuild `dist` when sources change while ignoring `dist` itself. Ctrl-C stops the child cleanly; a failed build reports its diagnostics and exits non-zero without starting the app.
+- `peninsular dev` is the development server (2026-12-28, card main-0043): it requires `Peninsular.toml` and `Cargo.toml`, applies pending migrations, runs the initial view build and in-process watch loop through `insular::dev::watch` (peninsular-cli enables insular's `site` feature; the runtime crate keeps it off), starts `cargo run` and propagates its exit code, prints the bind URL, and increments `dist/.reload` after every build outcome. A failed startup build prints its diagnostics and exits non-zero before starting the app; Ctrl-C shuts the watch, kills the child, and exits cleanly. `peninsular serve` is the production entry: it applies migrations and runs the app from a release build (`cargo run --release`, or the built `target/release/<name>` binary when present), with no view build, watcher, or reload, exiting with the app's status. This replaces the main-0040 `peninsular serve` development loop and its peninsular-side mtime watcher.
+- The workspace carries a temporary `[patch.crates-io]` pointing `insular` at `../../insular/crates/insular` (2026-12-28, card main-0043) because published insular 0.6.0-alpha.3 lacks `insular::dev`; remove the patch when insular publishes 0.6.0-alpha.4.
 - The `peninsular-cli` binary target is named `peninsular` (for the command-line UX) and has `doc = false` to avoid a workspace doc collision with the `peninsular` library crate.
 - Multi-model transactions were moved from M2 to M1 and implemented via `ControllerContext::transaction` using `SqlxTransaction`.
 

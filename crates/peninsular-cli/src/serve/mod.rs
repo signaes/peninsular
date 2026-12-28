@@ -1,69 +1,45 @@
-//! `peninsular serve` development server.
+//! `peninsular serve` production entry.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 use anyhow::{Context, Result};
-use insular::{BuildOptions, BuildReport, Site, SiteError};
 use peninsular::Config;
-
-mod watch;
 
 #[cfg(test)]
 mod tests;
 
-/// How often the views root is polled for changes.
-const POLL_INTERVAL: Duration = Duration::from_millis(300);
-
-/// Run the development server loop.
+/// Run the application in production.
 ///
-/// Loads the config, applies migrations, builds the views, starts the app with
-/// `cargo run`, and rebuilds the views whenever a watched file changes.
+/// Loads the config, applies migrations, and starts the app from a release
+/// build (the already-built release binary when present, otherwise
+/// `cargo run --release`). There is no view build, no watcher, and no reload.
 /// Returns the application's exit code.
 pub async fn run(root: &Path) -> Result<i32> {
     let config = load_config(root)?;
     crate::migrate::run_in(root, config.clone()).await?;
-    let report = build_views(&config.views_root)
-        .map_err(|err| anyhow::anyhow!("view build failed:\n{err}"))?;
-    log_build(&report);
 
-    let mut snapshot = watch::snapshot(&config.views_root);
-    let mut child = tokio::process::Command::from(app_command(root))
+    let mut child = tokio::process::Command::from(release_command(root))
         .spawn()
-        .context("failed to spawn `cargo run`")?;
+        .context("failed to spawn release application")?;
 
-    tracing::info!("serving at {}", serve_url(&config.bind));
+    tracing::info!("serving at http://{}", config.bind);
 
-    let mut ticker = tokio::time::interval(POLL_INTERVAL);
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = tokio::signal::ctrl_c() => {
-                stop_child(&mut child).await;
-                return Ok(0);
-            }
-            status = child.wait() => {
-                let status = status.context("failed to wait for application process")?;
-                // A signal-terminated child (for example Ctrl-C reaching the
-                // whole process group) is a clean stop, not a failure.
-                return Ok(status.code().unwrap_or(0));
-            }
-            _ = ticker.tick() => {
-                let current = watch::snapshot(&config.views_root);
-                let changed = watch::changed_paths(&snapshot, &current);
-                snapshot = current;
-
-                if watch::should_rebuild(&changed, &config.views_root) {
-                    rebuild_views(&config.views_root);
-                }
-            }
+    tokio::select! {
+        biased;
+        _ = tokio::signal::ctrl_c() => {
+            stop_child(&mut child).await;
+            Ok(0)
+        }
+        status = child.wait() => {
+            let status = status.context("failed to wait for application process")?;
+            Ok(status.code().unwrap_or(0))
         }
     }
 }
 
-fn load_config(root: &Path) -> Result<Config> {
+/// Load the application config, requiring a Peninsular app and a Cargo manifest.
+pub(crate) fn load_config(root: &Path) -> Result<Config> {
     if !root.join("Peninsular.toml").is_file() {
         anyhow::bail!(
             "`{}` is not a Peninsular app (Peninsular.toml not found)",
@@ -82,43 +58,62 @@ fn load_config(root: &Path) -> Result<Config> {
         .with_context(|| format!("failed to load configuration from {}", root.display()))
 }
 
-/// Build the views root into its `dist` directory.
-pub(crate) fn build_views(views_root: &Path) -> Result<BuildReport, SiteError> {
-    let site = Site::load(views_root)?;
-    site.build(&BuildOptions::default())
+/// Build the production command: the built release binary when present,
+/// otherwise `cargo run --release`.
+pub(crate) fn release_command(root: &Path) -> Command {
+    release_command_in(root, &target_dir(root))
 }
 
-fn rebuild_views(views_root: &Path) {
-    tracing::info!("views changed; rebuilding {}", views_root.display());
-
-    match build_views(views_root) {
-        Ok(report) => log_build(&report),
-        Err(err) => tracing::error!("view build failed:\n{err}"),
+fn release_command_in(root: &Path, target_dir: &Path) -> Command {
+    if let Some(binary) = built_release_binary(root, target_dir) {
+        return binary_command(root, binary);
     }
+
+    cargo_command(root, &["run", "--release"])
 }
 
-fn log_build(report: &BuildReport) {
-    tracing::info!(
-        "built {} pages and {} assets into {}",
-        report.pages,
-        report.assets,
-        report.out.display()
-    );
+fn built_release_binary(root: &Path, target_dir: &Path) -> Option<PathBuf> {
+    let name = package_name(root)?;
+    let candidate = target_dir.join("release").join(&name);
+
+    candidate.is_file().then_some(candidate)
 }
 
-fn serve_url(bind: &str) -> String {
-    format!("http://{bind}")
+fn package_name(root: &Path) -> Option<String> {
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).ok()?;
+    let value: toml::Value = toml::from_str(&manifest).ok()?;
+    value
+        .get("package")?
+        .get("name")?
+        .as_str()
+        .map(str::to_string)
 }
 
-fn app_command(root: &Path) -> Command {
-    let mut command = Command::new("cargo");
+fn target_dir(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"))
+}
+
+fn binary_command(root: &Path, binary: PathBuf) -> Command {
+    let mut command = Command::new(binary);
+    configure_command(&mut command, root);
     command
-        .arg("run")
+}
+
+fn cargo_command(root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("cargo");
+    command.args(args);
+    configure_command(&mut command, root);
+    command
+}
+
+fn configure_command(command: &mut Command, root: &Path) {
+    command
         .current_dir(root)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
-    command
 }
 
 async fn stop_child(child: &mut tokio::process::Child) {

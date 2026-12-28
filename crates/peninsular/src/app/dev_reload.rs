@@ -22,6 +22,10 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// How often the SSE response sends a keep-alive comment.
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(15);
 
+/// Stamp file `peninsular dev` bumps after every build outcome, including
+/// template-only rebuilds that leave `assets.json` and the tokens untouched.
+const RELOAD_STAMP: &str = ".reload";
+
 /// Fingerprint of one built file: modification time and size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FileFingerprint {
@@ -40,11 +44,12 @@ impl FileFingerprint {
     }
 }
 
-/// Snapshot of the files the insular build rewrites.
+/// Snapshot of the files the insular build rewrites plus the dev reload stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AssetsFingerprint {
     manifest: Option<FileFingerprint>,
     tokens: Option<FileFingerprint>,
+    reload: Option<FileFingerprint>,
 }
 
 impl AssetsFingerprint {
@@ -54,6 +59,7 @@ impl AssetsFingerprint {
         Self {
             manifest: FileFingerprint::read(&dist.join("assets.json")),
             tokens: FileFingerprint::read(&dist.join("insular-tokens.css")),
+            reload: FileFingerprint::read(&dist.join(RELOAD_STAMP)),
         }
     }
 }
@@ -73,6 +79,7 @@ pub(crate) fn file_changed(
 pub(crate) fn assets_changed(previous: &AssetsFingerprint, current: &AssetsFingerprint) -> bool {
     file_changed(previous.manifest, current.manifest)
         || file_changed(previous.tokens, current.tokens)
+        || file_changed(previous.reload, current.reload)
 }
 
 /// `GET /__peninsular/dev/events`: stream a reload event when built assets change.
