@@ -7,14 +7,24 @@ use serde::Serialize;
 
 pub use page::{Fragment, Page, PageOrFragment};
 
+mod assets;
 mod axum;
+mod functions;
 mod page;
+mod props;
+mod render;
+#[cfg(test)]
+mod runtime_tests;
+mod tokens;
+
+use assets::AssetManifest;
 
 /// A loaded view engine that renders `insular` pages and components.
 #[derive(Debug, Clone)]
 pub struct View {
     engine: ViewEngine,
     root: PathBuf,
+    manifest: AssetManifest,
 }
 
 /// Errors that can occur while rendering views.
@@ -27,6 +37,16 @@ pub enum ViewError {
     /// Failed to serialize props to JSON.
     #[error("props serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
+
+    /// Failed to read or parse the built asset manifest.
+    #[error("asset manifest error at `{path}`: {message}")]
+    Manifest {
+        /// Path to the manifest file.
+        path: String,
+
+        /// Parse or read error message.
+        message: String,
+    },
 
     /// A requested view resource was not found.
     #[error("{kind} `{name}` not found")]
@@ -53,8 +73,13 @@ impl View {
     pub fn load(views_root: impl AsRef<Path>) -> Result<Self, ViewError> {
         let root = views_root.as_ref().to_path_buf();
         let engine = ViewEngine::load(&root)?;
+        let manifest = AssetManifest::load(&root)?;
 
-        Ok(Self { engine, root })
+        Ok(Self {
+            engine,
+            root,
+            manifest,
+        })
     }
 
     /// Render a page by name through the default layout.
@@ -79,6 +104,11 @@ impl View {
     /// Return a reference to the underlying `insular` engine.
     pub fn engine(&self) -> &ViewEngine {
         &self.engine
+    }
+
+    /// Return the runtime asset manifest loaded from `dist/assets.json`.
+    pub(super) fn manifest(&self) -> &AssetManifest {
+        &self.manifest
     }
 }
 

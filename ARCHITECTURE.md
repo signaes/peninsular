@@ -115,6 +115,13 @@ Public modules:
 ## View strategy
 
 - `ViewEngine::load(app_root.join("app/views"))` at startup.
+- Runtime templates render through `insular_core` with peninsular's own
+  `ExprFunctions` context (2026-12-28, card main-0037): `insular::ViewEngine`
+  renders with `Context::default()` and no function registry, so peninsular
+  parses and renders templates itself to resolve `static(...)` from
+  `<views root>/dist/assets.json`, falling back to the logical `/static/<name>`
+  path when the manifest or entry is absent, and injects the
+  `/insular-tokens.css` link into full-page `<head>` when built tokens exist.
 - `render_page("name", props)` and `render_component("tag", props)` helpers convert any `Serialize` type into `insular::Value`.
 - Handlers return `Page` (full page) or `Fragment` (partial). Both carry `Vec<mrk::Node>` until the framework converts them to an HTTP response, so peninsular can:
   - Apply the site layout at the framework level.

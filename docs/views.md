@@ -27,6 +27,63 @@ app/views/
     └── application.html
 ```
 
+## Static assets and the built manifest
+
+`insular build` (run from the views root, e.g. `cd app/views && insular build`)
+writes built assets under `app/views/dist/`:
+
+```
+app/views/dist/
+├── assets.json
+├── insular-tokens.css
+└── static/
+    ├── style.<hash>.css
+    └── fonts/
+        └── Inter.<hash>.ttf
+```
+
+`dist/assets.json` is a JSON object mapping each logical asset URL to its built
+URL:
+
+```json
+{
+  "/static/style.css": "/static/style.a0182bec372289b2.css",
+  "/static/fonts/Inter.ttf": "/static/fonts/Inter.29160a80ff49ddca.ttf",
+  "/insular-tokens.css": "/insular-tokens.css"
+}
+```
+
+`View::load` reads `<views root>/dist/assets.json` when it exists. Runtime
+rendering resolves `{{ static('style.css') }}` and
+`{{ static('fonts/Inter.ttf') }}` through the manifest, so templates can use
+logical names and get the hashed URLs in both debug and release:
+
+```html
+<link rel="stylesheet" href="{{ static('style.css') }}">
+<style>
+  @font-face {
+    font-family: 'Inter';
+    src: url({{ static('fonts/Inter.ttf') }}) format('truetype');
+  }
+</style>
+```
+
+When the manifest is absent, or the manifest has no entry for a logical name,
+`static(...)` keeps the logical path (`/static/style.css`), never an empty
+string. A malformed manifest is a load error rather than a panic. The same
+manifest-backed `static(...)` is available in components rendered through
+`render_component`.
+
+## Design tokens stylesheet
+
+When `insular build` generates design tokens (from `insular.json` `css.tokens`
+or `DESIGN.md`), it writes `dist/insular-tokens.css`. Runtime full pages inject
+`<link rel="stylesheet" href="/insular-tokens.css">` as the first child of
+`<head>` when the manifest lists `/insular-tokens.css` or when
+`dist/insular-tokens.css` exists next to the manifest. If the page already
+links that stylesheet, the link is not duplicated. Fragments rendered with
+`render_component` or `Fragment::from_template` do not inject the link.
+
 ## Rendering a page
 
 ```rust

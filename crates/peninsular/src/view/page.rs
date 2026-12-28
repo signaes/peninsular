@@ -45,7 +45,8 @@ impl Page {
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = view.engine().render_page_nodes(name, &props, None)?;
+        let nodes = super::render::render_page(view, name, &props, None)?;
+        let nodes = super::tokens::inject_tokens_link(nodes, view.manifest().tokens_url());
 
         Ok(Self {
             nodes,
@@ -75,7 +76,7 @@ impl Fragment {
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = view.engine().render_nodes(tag, &props)?;
+        let nodes = super::render::render_component(view, tag, &props)?;
 
         Ok(Self {
             nodes,
@@ -90,7 +91,7 @@ impl Fragment {
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = view.engine().render_page_nodes(name, &props, Some(None))?;
+        let nodes = super::render::render_page(view, name, &props, Some(None))?;
 
         Ok(Self {
             nodes,
