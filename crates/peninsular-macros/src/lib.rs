@@ -14,8 +14,9 @@ use quote::quote;
 /// Embed application views so release binaries do not need `app/views` on disk.
 ///
 /// In development this macro loads views from the given directory at runtime.
-/// In release it embeds every file in that directory and writes them to a
-/// temporary directory on first use, then loads the view engine from there.
+/// In release it embeds every UTF-8 file in that directory (skipping binary
+/// assets such as fonts and images) and writes them to a temporary directory on
+/// first use, then loads the view engine from there.
 ///
 /// ```ignore
 /// peninsular::embed_views!("app/views");

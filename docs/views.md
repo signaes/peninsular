@@ -128,6 +128,19 @@ They convert JSON values into `insular::Value`:
 
 Model structs should derive `Serialize` so they can be passed directly as props.
 
+## Embedding views in release builds
+
+`embed_views!("app/views")` loads views from disk in development and embeds
+them in the binary for release builds. The macro embeds every non-hidden file
+whose bytes are valid UTF-8 (for example `.html` templates, `insular.json`, and
+other text sources), in sorted path order. Files with non-UTF-8 bytes — such as
+fonts (`.ttf`, `.woff2`) and images (`.png`, `.jpg`) under
+`app/views/static/` — are skipped so they never break `include_str!`.
+
+Binary assets are not embedded. Build them into `dist` (for example with
+`insular build`) and serve them from `dist` instead of placing them in the
+embedded view sources.
+
 ## Learn more
 
 See the [`insular` documentation](https://github.com/signaes/insular) for the
