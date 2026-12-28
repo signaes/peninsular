@@ -100,6 +100,11 @@ fallback, so the framework serves them without any application route and
 - `/salt-<hash>.js` is served from `<views root>/dist/salt-<hash>.js` as
   `text/javascript`. Salt bundles are generated at render time and are not
   listed in `dist/assets.json`.
+- `/components/<name>` is served from `<views root>/dist/components/<name>`.
+  A component asset's logical URL (`/components/<stem>.js` or
+  `/components/<stem>.css`) resolves through `dist/assets.json` to its hashed
+  built file, and a hashed URL resolves directly. A missing file or an unsafe
+  path escaping `dist/components` answers 404.
 
 In development the fallback uses the refreshed manifest on each request; in
 production it uses the manifest loaded at startup.
@@ -115,6 +120,40 @@ takes precedence, including a route under `/static/` or
 `/insular-tokens.css`. Built assets are served with content types from their
 extension (`text/css`, `font/ttf`, `image/svg+xml`, and common web asset types;
 unknown extensions use `application/octet-stream`).
+
+## Component scripts and styles
+
+A component can ship a sibling `.ts` or `.js` script and a `.css` stylesheet.
+`insular build` compiles a `.ts` sibling (preferring it over `.js`) or copies a
+`.js` sibling to `dist/components/<stem>.<hash>.js`, and writes component CSS to
+`dist/components/<stem>.<hash>.css`. The manifest records the logical URLs
+`/components/<stem>.js` and `/components/<stem>.css` next to the hashed URLs:
+
+```json
+{
+  "/components/counter.js": "/components/counter.a1b2c3d4.js",
+  "/components/counter.css": "/components/counter.55667788.css"
+}
+```
+
+For a full page rendered at runtime, Peninsular discovers the regular
+components used by the parsed page template and its layout through insular's
+public component asset planning API (`insular::component_assets`, including
+nested components and slot content, and excluding island components). Every
+component with a `.ts` or `.js` sibling contributes a
+`<script type="module" src="<hashed component script>"></script>` tag resolved
+through the manifest and appended before `</body>`:
+
+```html
+<script type="module" src="/components/counter.a1b2c3d4.js"></script>
+```
+
+Components without a script sibling add nothing. When the manifest is absent or
+has no entry for a component, the logical `/components/<stem>.js` URL is kept
+and rendering does not panic. Component scripts coexist with the salt runtime
+bundle and the development reload script before `</body>`. Fragments rendered
+with `render_component`, `Fragment::from_template`, or the fragment branch of
+`PageOrFragment` never carry component script tags.
 
 ## Design tokens stylesheet
 

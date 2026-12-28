@@ -11,6 +11,7 @@ pub use page::{Fragment, Page, PageOrFragment};
 
 mod assets;
 mod axum;
+mod component_assets;
 mod functions;
 mod manifest_cache;
 mod page;

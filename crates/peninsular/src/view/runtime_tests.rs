@@ -693,6 +693,136 @@ async fn page_or_fragment_fragment_branch_never_gets_salt_script() {
     assert!(!root.join("dist").exists());
 }
 
+fn component_page_fixture(root: &std::path::Path) {
+    std::fs::write(
+        root.join("layouts/application.html"),
+        r#"<link rel="insular-import" href="../components/banner.html"><html><body><banner></banner><slot></slot></body></html>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("components/banner.html"),
+        "<header>banner</header>",
+    )
+    .unwrap();
+    std::fs::write(root.join("components/banner.js"), "console.log('banner');").unwrap();
+    std::fs::write(root.join("components/plain.html"), "<span>plain</span>").unwrap();
+    std::fs::write(
+        root.join("components/counter.html"),
+        "<button>counter</button>",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("components/counter.ts"),
+        "const label: string = 'counter'; console.log(label);",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pages/component.html"),
+        r#"<link rel="insular-import" href="../components/counter.html"><link rel="insular-import" href="../components/plain.html"><counter></counter><plain></plain>"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn runtime_page_links_page_and_layout_component_scripts_before_body_end() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    component_page_fixture(&root);
+    write_manifest(
+        &root,
+        r#"{
+            "/components/counter.js": "/components/counter.a1b2c3d4.js",
+            "/components/banner.js": "/components/banner.55667788.js"
+        }"#,
+    );
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(&view, "component", serde_json::json!({}));
+
+    let counter_tag = r#"<script type="module" src="/components/counter.a1b2c3d4.js"></script>"#;
+    let banner_tag = r#"<script type="module" src="/components/banner.55667788.js"></script>"#;
+    let body_end = html.find("</body>").unwrap();
+    let counter_at = html.find(counter_tag).expect("counter script tag");
+    let banner_at = html.find(banner_tag).expect("banner script tag");
+    assert!(counter_at < body_end, "{html}");
+    assert!(banner_at < body_end, "{html}");
+    assert!(!html.contains("/components/plain"), "{html}");
+}
+
+#[test]
+fn runtime_fragments_never_get_component_scripts() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    component_page_fixture(&root);
+    write_manifest(
+        &root,
+        r#"{"/components/counter.js": "/components/counter.a1b2c3d4.js"}"#,
+    );
+
+    let view = View::load(&root).unwrap();
+    let fragment = view
+        .render_component("counter", serde_json::json!({}))
+        .unwrap();
+    let fragment_html = insular::render_nodes(&fragment.nodes);
+    assert!(fragment_html.contains("counter"), "{fragment_html}");
+    assert!(!fragment_html.contains("<script"), "{fragment_html}");
+
+    let raw = Fragment::from_template(&view, "component", serde_json::json!({})).unwrap();
+    let raw_html = insular::render_nodes(&raw.nodes);
+    assert!(raw_html.contains("counter"), "{raw_html}");
+    assert!(!raw_html.contains("<script"), "{raw_html}");
+}
+
+#[test]
+fn runtime_page_with_component_script_survives_missing_manifest_and_dist() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    component_page_fixture(&root);
+    std::fs::remove_dir_all(root.join("dist")).ok();
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(&view, "component", serde_json::json!({}));
+
+    let tag = r#"<script type="module" src="/components/counter.js"></script>"#;
+    let tag_at = html.find(tag).expect("logical component script tag");
+    let body_end = html.find("</body>").unwrap();
+    assert!(tag_at < body_end, "{html}");
+    assert!(html.contains(r#"src="/components/banner.js""#), "{html}");
+    assert!(!root.join("dist").exists());
+}
+
+#[test]
+fn component_scripts_and_salt_scripts_coexist_before_body_end() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    component_page_fixture(&root);
+    std::fs::write(
+        root.join("pages/component.html"),
+        r#"<link rel="insular-import" href="../components/counter.html"><counter></counter><button @click="toggle('.menu', 'open')">Toggle</button><div class="menu"></div>"#,
+    )
+    .unwrap();
+    write_manifest(
+        &root,
+        r#"{"/components/counter.js": "/components/counter.a1b2c3d4.js"}"#,
+    );
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(&view, "component", serde_json::json!({}));
+    let component_at = html
+        .find(r#"<script type="module" src="/components/counter.a1b2c3d4.js"></script>"#)
+        .expect("component script tag");
+    let salt_src = salt_script_src(&html).expect("salt script tag");
+    let salt_at = html
+        .find(&format!(
+            r#"<script type="module" src="{salt_src}"></script>"#
+        ))
+        .expect("salt script tag in html");
+    let body_end = html.find("</body>").unwrap();
+
+    assert!(component_at < body_end, "{html}");
+    assert!(salt_at < body_end, "{html}");
+}
+
 #[test]
 fn development_reload_and_salt_scripts_coexist() {
     let dir = views_fixture();

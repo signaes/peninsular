@@ -162,6 +162,87 @@ fn resolve_request_path_without_manifest_keeps_logical_static_paths_only() {
 }
 
 #[test]
+fn manifest_resolves_component_logical_urls_and_keeps_unknown_logical() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(
+        dir.path(),
+        r#"{
+            "/components/counter.js": "/components/counter.a1b2c3d4.js",
+            "/components/nested/team.css": "/components/nested/team.55667788.css",
+            "/components/empty.js": "",
+            "/components/empty.css": ""
+        }"#,
+    );
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_component("/components/counter.js"),
+        "/components/counter.a1b2c3d4.js"
+    );
+    assert_eq!(
+        manifest.resolve_component("components/nested/team.css"),
+        "/components/nested/team.55667788.css"
+    );
+    assert_eq!(
+        manifest.resolve_component("/components/missing.js"),
+        "/components/missing.js"
+    );
+    assert_eq!(
+        manifest.resolve_component("/components/empty.js"),
+        "/components/empty.js"
+    );
+    assert_eq!(
+        manifest.resolve_component("/components/empty.css"),
+        "/components/empty.css"
+    );
+}
+
+#[test]
+fn resolve_request_path_maps_component_logical_hashed_and_rejects_unsafe_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(
+        dir.path(),
+        r#"{
+            "/components/counter.js": "/components/counter.a1b2c3d4.js",
+            "/components/counter.css": "/components/counter.55667788.css",
+            "/components/escape.js": "/components/../assets.json",
+            "/components/outside.js": "/static/style.css"
+        }"#,
+    );
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_request_path("/components/counter.js"),
+        Some("components/counter.a1b2c3d4.js".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/components/counter.a1b2c3d4.js"),
+        Some("components/counter.a1b2c3d4.js".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/components/counter.css"),
+        Some("components/counter.55667788.css".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/components/missing.js"),
+        Some("components/missing.js".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/components/"), None);
+    assert_eq!(manifest.resolve_request_path("/components/../secret"), None);
+    assert_eq!(
+        manifest.resolve_request_path("/components/..\\secret"),
+        None
+    );
+    assert_eq!(manifest.resolve_request_path("/components/escape.js"), None);
+    assert_eq!(
+        manifest.resolve_request_path("/components/outside.js"),
+        None
+    );
+}
+
+#[test]
 fn resolve_request_path_serves_top_level_salt_bundles_only() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = AssetManifest::load(dir.path()).unwrap();

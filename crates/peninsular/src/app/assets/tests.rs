@@ -109,6 +109,205 @@ async fn serves_hashed_assets_logical_aliases_and_tokens() {
     app.get("/other").await.unwrap().assert_not_found();
 }
 
+const COMPILED_JS: &str = "const label = \"hello\";\nconsole.log(label);\n";
+
+fn write_component_page(
+    views: &Path,
+    component: &str,
+    sibling_file: &str,
+    sibling_source: &str,
+    built_file: &str,
+    built_content: &str,
+) {
+    std::fs::create_dir_all(views.join("components")).unwrap();
+    std::fs::create_dir_all(views.join("dist/components")).unwrap();
+    std::fs::write(
+        views.join("components").join(format!("{component}.html")),
+        "<button>{{ label }}</button>",
+    )
+    .unwrap();
+    std::fs::write(views.join("components").join(sibling_file), sibling_source).unwrap();
+    std::fs::write(
+        views.join("dist/components").join(built_file),
+        built_content,
+    )
+    .unwrap();
+    std::fs::write(
+        views.join("pages/home.html"),
+        format!(
+            r#"<link rel="insular-import" href="../components/{component}.html"><{component} label="Go"></{component}>"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        views.join("dist/assets.json"),
+        format!(r#"{{"/components/{component}.js": "/components/{built_file}"}}"#),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn serves_component_assets_hashed_logical_with_types_and_rejects_traversal() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    std::fs::create_dir_all(views.join("dist/components/nested")).unwrap();
+    std::fs::write(
+        views.join("dist/components/counter.a1b2c3d4.js"),
+        COMPILED_JS,
+    )
+    .unwrap();
+    std::fs::write(views.join("dist/components/counter.55667788.css"), CSS).unwrap();
+    std::fs::write(
+        views.join("dist/assets.json"),
+        r#"{
+            "/components/counter.js": "/components/counter.a1b2c3d4.js",
+            "/components/counter.css": "/components/counter.55667788.css",
+            "/components/escape.js": "/components/../assets.json",
+            "/components/outside.js": "/static/style.css"
+        }"#,
+    )
+    .unwrap();
+    let app = TestApp::new_in(dir.path()).await.unwrap();
+
+    let hashed_js = app.get("/components/counter.a1b2c3d4.js").await.unwrap();
+    hashed_js
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert_eq!(hashed_js.body().as_ref(), COMPILED_JS.as_bytes());
+
+    let logical_js = app.get("/components/counter.js").await.unwrap();
+    logical_js
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert_eq!(logical_js.body(), hashed_js.body());
+
+    let hashed_css = app.get("/components/counter.55667788.css").await.unwrap();
+    hashed_css
+        .assert_ok()
+        .assert_header("content-type", "text/css");
+    assert_eq!(hashed_css.body().as_ref(), CSS.as_bytes());
+
+    let logical_css = app.get("/components/counter.css").await.unwrap();
+    logical_css
+        .assert_ok()
+        .assert_header("content-type", "text/css");
+    assert_eq!(logical_css.body(), hashed_css.body());
+
+    let head_request = Request::builder()
+        .method(Method::HEAD)
+        .uri("/components/counter.js")
+        .body(Body::empty())
+        .unwrap();
+    let head = app.request(head_request).await.unwrap();
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(
+        head.headers().get(header::CONTENT_TYPE).unwrap(),
+        "text/javascript"
+    );
+    let head_body = axum::body::to_bytes(head.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert!(head_body.is_empty());
+
+    let post = app
+        .post("/components/counter.js", serde_json::json!({}))
+        .await
+        .unwrap();
+    post.assert_not_found();
+
+    app.get("/components/missing.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+    app.get("/components/").await.unwrap().assert_not_found();
+    app.get("/components/../assets.json")
+        .await
+        .unwrap()
+        .assert_not_found();
+    app.get("/components/escape.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+    app.get("/components/outside.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+}
+
+#[tokio::test]
+async fn runtime_page_links_typescript_component_script_and_serves_compiled_js() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    write_component_page(
+        &views,
+        "counter",
+        "counter.ts",
+        "const label: string = \"hello\"; console.log(label);",
+        "counter.a1b2c3d4.js",
+        COMPILED_JS,
+    );
+    let app = TestApp::new_in(dir.path())
+        .await
+        .unwrap()
+        .route("/", get(home));
+
+    let page = app.get("/").await.unwrap();
+    page.assert_ok();
+    let html = page.text();
+    let tag = r#"<script type="module" src="/components/counter.a1b2c3d4.js"></script>"#;
+    let tag_at = html.find(tag).expect("component script tag");
+    let body_end = html.find("</body>").unwrap();
+    assert!(tag_at < body_end, "{html}");
+
+    let script = app.get("/components/counter.a1b2c3d4.js").await.unwrap();
+    script
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert_eq!(script.body().as_ref(), COMPILED_JS.as_bytes());
+
+    let logical = app.get("/components/counter.js").await.unwrap();
+    logical
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert_eq!(logical.body(), script.body());
+}
+
+#[tokio::test]
+async fn runtime_page_links_javascript_only_component_script_and_serves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    let js = "console.log('plain js');\n";
+    write_component_page(
+        &views,
+        "counter",
+        "counter.js",
+        js,
+        "counter.55667788.js",
+        js,
+    );
+    let app = TestApp::new_in(dir.path())
+        .await
+        .unwrap()
+        .route("/", get(home));
+
+    let page = app.get("/").await.unwrap();
+    page.assert_ok();
+    let html = page.text();
+    let tag = r#"<script type="module" src="/components/counter.55667788.js"></script>"#;
+    let tag_at = html.find(tag).expect("component script tag");
+    let body_end = html.find("</body>").unwrap();
+    assert!(tag_at < body_end, "{html}");
+
+    let script = app.get("/components/counter.55667788.js").await.unwrap();
+    script
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert_eq!(script.body().as_ref(), js.as_bytes());
+}
+
 #[tokio::test]
 async fn missing_dist_is_404_per_request_and_app_still_serves_pages() {
     let dir = tempfile::tempdir().unwrap();

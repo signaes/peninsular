@@ -156,6 +156,17 @@ Public modules:
   usage flow through insular's scanner into the bundle. Fragments never get the
   script. The asset fallback serves top-level `/salt-<hex>.js` files from
   `dist` as `text/javascript` without listing them in `assets.json`.
+- Runtime component scripts (2026-12-28, card main-0046): the manifest resolves
+  `/components/<stem>.js` and `/components/<stem>.css` logical URLs to their
+  hashed built files, and the asset fallback serves `/components/...` from
+  `<views root>/dist/components` as `text/javascript`/`text/css`, rejecting
+  traversal and answering 404 for missing files. Full pages use insular's
+  public `component_assets::plan_page_assets` on the parsed page and layout to
+  find regular components with `.ts`/`.js` siblings, resolve each logical
+  script URL through the manifest, and inject `<script type="module"
+  src="...">` before `</body>`; components without scripts add nothing,
+  fragments never carry the tags, and a missing manifest/dist keeps logical
+  URLs without panicking.
 - Asset routes mounted automatically:
   - `/islands/*` — island JS/CSS and generated `.view.js`.
   - `/salt-<hash>.js` — tree-shaken Salt bundles served from `dist`.

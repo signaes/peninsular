@@ -27,6 +27,15 @@ impl<'a> RenderContext<'a> {
     }
 }
 
+/// Rendered page nodes together with the component script URLs they need.
+pub(crate) struct RenderedPage {
+    /// Rendered page nodes.
+    pub nodes: Vec<mrk::Node>,
+
+    /// Manifest-resolved component script URLs used by the page and layout.
+    pub component_script_urls: Vec<String>,
+}
+
 /// Render a page through its layout with the manifest-aware functions.
 pub fn render_page(
     view: &View,
@@ -35,6 +44,17 @@ pub fn render_page(
     layout: Option<Option<&str>>,
     context: &RenderContext,
 ) -> Result<Vec<mrk::Node>, ViewError> {
+    render_page_with_components(view, name, props, layout, context).map(|page| page.nodes)
+}
+
+/// Render a page and resolve the component scripts used by it and its layout.
+pub(crate) fn render_page_with_components(
+    view: &View,
+    name: &str,
+    props: &Props,
+    layout: Option<Option<&str>>,
+    context: &RenderContext,
+) -> Result<RenderedPage, ViewError> {
     let engine = view.engine();
     let page_relative = PathBuf::from(format!("pages/{name}.html"));
     let page_path = view.root().join(&page_relative);
@@ -73,26 +93,31 @@ pub fn render_page(
         ));
     }
 
+    let layout_template = match &layout_name {
+        Some(name) => Some(load_layout(view, &page_relative, name)?),
+        None => None,
+    };
     let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
     };
 
-    let nodes = match layout_name {
-        Some(name) => render_with_layout(
-            view,
-            &page_relative,
-            &name,
-            &page_analysis,
-            &page_props,
-            &ctx,
-        )?,
+    let nodes = match &layout_template {
+        Some(layout) => render_with_layout(layout, &page_analysis, &page_props, &ctx),
         None => page_analysis
             .template
             .nodes_with_context(&page_props, &Slots::default(), &ctx),
     };
+    let component_script_urls = super::component_assets::component_script_urls(
+        view,
+        &page_analysis.template,
+        layout_template.as_ref(),
+    );
 
-    Ok(nodes)
+    Ok(RenderedPage {
+        nodes,
+        component_script_urls,
+    })
 }
 
 /// Render a component by tag name with the manifest-aware functions.
@@ -127,30 +152,30 @@ fn functions_for(view: &View, context: &RenderContext) -> ViewFunctions {
     )
 }
 
+fn load_layout(view: &View, page_relative: &Path, name: &str) -> Result<Template, ViewError> {
+    let layout_path = view.root().join("layouts").join(format!("{name}.html"));
+
+    match Template::parse_file_with_aliases(&layout_path, &view.engine().config().aliases) {
+        Ok(layout) => Ok(layout),
+        Err(err) => {
+            let mut diagnostics = vec![Diagnostic::new(
+                page_relative,
+                1,
+                1,
+                format!("missing layout `{name}` at `{}`", layout_path.display()),
+            )];
+            diagnostics.extend(err.diagnostics);
+            Err(ViewEngineError::Diagnostics(diagnostics).into())
+        }
+    }
+}
+
 fn render_with_layout(
-    view: &View,
-    page_relative: &Path,
-    name: &str,
+    layout: &Template,
     page_analysis: &PageAnalysis,
     page_props: &Props,
     ctx: &Context,
-) -> Result<Vec<mrk::Node>, ViewError> {
-    let layout_path = view.root().join("layouts").join(format!("{name}.html"));
-    let layout =
-        match Template::parse_file_with_aliases(&layout_path, &view.engine().config().aliases) {
-            Ok(layout) => layout,
-            Err(err) => {
-                let mut diagnostics = vec![Diagnostic::new(
-                    page_relative,
-                    1,
-                    1,
-                    format!("missing layout `{name}` at `{}`", layout_path.display()),
-                )];
-                diagnostics.extend(err.diagnostics);
-                return Err(ViewEngineError::Diagnostics(diagnostics).into());
-            }
-        };
-
+) -> Vec<mrk::Node> {
     let body = page_analysis
         .template
         .nodes_with_context(page_props, &Slots::default(), ctx);
@@ -168,7 +193,7 @@ fn render_with_layout(
         named,
     };
 
-    Ok(layout.nodes_with_context(page_props, &slots, ctx))
+    layout.nodes_with_context(page_props, &slots, ctx)
 }
 
 fn resolve_layout(engine: &ViewEngine, layout: Option<Option<&str>>) -> Option<String> {

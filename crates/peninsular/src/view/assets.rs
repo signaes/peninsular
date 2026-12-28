@@ -55,6 +55,20 @@ impl AssetManifest {
             .unwrap_or(logical)
     }
 
+    /// Resolve a logical component asset URL (`/components/<stem>.js` or
+    /// `/components/<stem>.css`) to its built URL, keeping the logical URL
+    /// when the manifest or entry is absent.
+    pub(crate) fn resolve_component(&self, logical_url: &str) -> String {
+        let normalized = logical_url.trim_start_matches('/').replace('\\', "/");
+        let logical = format!("/{normalized}");
+
+        self.assets
+            .get(&logical)
+            .filter(|url| !url.is_empty())
+            .cloned()
+            .unwrap_or(logical)
+    }
+
     /// URL of the generated design-token stylesheet, when the build has one.
     pub fn tokens_url(&self) -> Option<&str> {
         self.tokens.as_deref()
@@ -64,7 +78,8 @@ impl AssetManifest {
     /// `<views root>/dist`.
     ///
     /// Accepts the logical tokens URL, its built URL, `/static/<name>` logical
-    /// names from the manifest, `/static/<built>` paths, and generated
+    /// names from the manifest, `/static/<built>` paths, `/components/<name>`
+    /// logical and built paths from the manifest, and generated
     /// `/salt-<hash>.js` runtime bundles written under `dist` at render time.
     /// Returns `None` for paths outside the served asset namespace.
     pub(crate) fn resolve_request_path(&self, request_path: &str) -> Option<String> {
@@ -78,12 +93,39 @@ impl AssetManifest {
             return Some(name.to_string());
         }
 
+        if request_path.starts_with("/components/") {
+            return self.resolve_component_request(request_path);
+        }
+
         let name = request_path.strip_prefix("/static/")?;
         let built = self.resolve_static(name);
         let relative = built.strip_prefix("/static/")?;
 
         Some(format!("static/{relative}"))
     }
+
+    fn resolve_component_request(&self, request_path: &str) -> Option<String> {
+        let name = request_path.strip_prefix("/components/")?;
+
+        if name.is_empty() {
+            return None;
+        }
+
+        let logical = format!("/components/{}", name.replace('\\', "/"));
+        let built = self.resolve_component(&logical);
+        let relative = built.strip_prefix("/components/")?;
+        let safe = !relative.is_empty() && is_safe_relative_path(relative);
+
+        safe.then(|| format!("components/{relative}"))
+    }
+}
+
+/// Whether every component of `relative` is a normal path segment.
+fn is_safe_relative_path(relative: &str) -> bool {
+    !relative.contains('\\')
+        && Path::new(relative)
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
 }
 
 /// Return the file name when `request_path` names a top-level salt bundle.
