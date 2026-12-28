@@ -14,12 +14,26 @@ use super::{View, ViewError};
 const ORPHAN_NAMED_SLOT_MESSAGE: &str =
     "page has top-level `<template slot=\"...\">` but no layout is selected";
 
+/// Request-scoped values available to template functions during rendering.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RenderContext<'a> {
+    csrf_token: Option<&'a str>,
+}
+
+impl<'a> RenderContext<'a> {
+    /// Build a context carrying the current request's CSRF token, if any.
+    pub fn with_csrf_token(csrf_token: Option<&'a str>) -> Self {
+        Self { csrf_token }
+    }
+}
+
 /// Render a page through its layout with the manifest-aware functions.
 pub fn render_page(
     view: &View,
     name: &str,
     props: &Props,
     layout: Option<Option<&str>>,
+    context: &RenderContext,
 ) -> Result<Vec<mrk::Node>, ViewError> {
     let engine = view.engine();
     let page_relative = PathBuf::from(format!("pages/{name}.html"));
@@ -59,7 +73,7 @@ pub fn render_page(
         ));
     }
 
-    let functions = ViewFunctions::new(view.manifest().clone());
+    let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
     };
@@ -86,6 +100,7 @@ pub fn render_component(
     view: &View,
     tag: &str,
     props: &Props,
+    context: &RenderContext,
 ) -> Result<Vec<mrk::Node>, ViewError> {
     let engine = view.engine();
     let entry = engine
@@ -97,12 +112,19 @@ pub fn render_component(
         })?;
     let template = Template::parse_file_with_aliases(&entry.html_path, &engine.config().aliases)
         .map_err(ViewEngineError::from)?;
-    let functions = ViewFunctions::new(view.manifest().clone());
+    let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
     };
 
     Ok(template.nodes_with_context(props, &Slots::default(), &ctx))
+}
+
+fn functions_for(view: &View, context: &RenderContext) -> ViewFunctions {
+    ViewFunctions::with_csrf_token(
+        view.manifest().clone(),
+        context.csrf_token.map(str::to_string),
+    )
 }
 
 fn render_with_layout(

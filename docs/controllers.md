@@ -50,7 +50,8 @@ impl Controller for PostsController {
 provides:
 
 - `config()` — reference to the loaded `Config`.
-- `view()` — reference to the `View` engine.
+- `view()` — request-bound view renderer (dereferences to `View`) that supplies
+  request-scoped template helpers such as `csrf_token()`.
 - `session()` — reference to the current `Session`.
 - `repository::<T>()` — a `SqlxRepository<'_, T>` for the given model.
 - `transaction(...)` — run a multi-model transaction with automatic rollback on
@@ -107,8 +108,10 @@ if let Some(message) = ctx.session().take_flash() {
 
 ## CSRF protection
 
-Render the session token with `ctx.csrf_token()` and validate forms with the
-`CsrfForm<T>` extractor. See [`docs/csrf.md`](./csrf.md) for details.
+Views render the hidden CSRF field with the `csrf_token()` template helper,
+`ctx.csrf_token()` exposes the raw token in Rust, and the `CsrfForm<T>`
+extractor validates submitted forms. See [`docs/csrf.md`](./csrf.md) for
+details.
 
 ## HTML form method override
 
@@ -118,7 +121,7 @@ field middleware automatically, so a form like this is routed as `PUT`:
 ```html
 <form method="post" action="/posts/1">
   <input type="hidden" name="_method" value="put" />
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()" />
   <!-- fields -->
 </form>
 ```

@@ -123,6 +123,14 @@ Public modules:
   `<views root>/dist/assets.json`, falling back to the logical `/static/<name>`
   path when the manifest or entry is absent, and injects the
   `/insular-tokens.css` link into full-page `<head>` when built tokens exist.
+- Runtime templates expose `csrf_token()` from the request-bound `RequestView`
+  returned by `ControllerContext::view()` (2026-12-28, card main-0042). It
+  returns the session's CSRF token, generating one if needed, or `null` when
+  rendering outside a request context; templates write the hidden input with
+  `value="{{ csrf_token() }}" :if="csrf_token()"` so an absent token renders
+  nothing. The helper returns only the token because insular escapes `{{ … }}`
+  output and its `:html` directive replaces an element's children rather than
+  emitting a bare fragment.
 - `render_page("name", props)` and `render_component("tag", props)` helpers convert any `Serialize` type into `insular::Value`.
 - Handlers return `Page` (full page) or `Fragment` (partial). Both carry `Vec<mrk::Node>` until the framework converts them to an HTTP response, so peninsular can:
   - Apply the site layout at the framework level.

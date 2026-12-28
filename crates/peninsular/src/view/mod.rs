@@ -1,5 +1,6 @@
 //! View rendering helpers built on `insular`.
 
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 use insular::{Props, Value, ViewEngine, ViewEngineError};
@@ -18,6 +19,7 @@ mod runtime_tests;
 mod tokens;
 
 pub(crate) use assets::AssetManifest;
+use render::RenderContext;
 
 /// A loaded view engine that renders `insular` pages and components.
 #[derive(Debug, Clone)]
@@ -109,6 +111,47 @@ impl View {
     /// Return the runtime asset manifest loaded from `dist/assets.json`.
     pub(crate) fn manifest(&self) -> &AssetManifest {
         &self.manifest
+    }
+}
+
+/// A view bound to one request's session context.
+///
+/// Returned by [`ControllerContext::view`](crate::ControllerContext::view).
+/// It dereferences to [`View`] and supplies request-scoped template helpers,
+/// such as `csrf_token()`, while rendering.
+#[derive(Debug, Clone)]
+pub struct RequestView<'a> {
+    view: &'a View,
+    csrf_token: Option<String>,
+}
+
+impl<'a> RequestView<'a> {
+    pub(crate) fn new(view: &'a View, csrf_token: Option<String>) -> Self {
+        Self { view, csrf_token }
+    }
+
+    /// Render a page by name through the default layout.
+    pub fn render_page(&self, name: &str, props: impl Serialize) -> Result<Page, ViewError> {
+        let context = RenderContext::with_csrf_token(self.csrf_token.as_deref());
+        Page::from_template_with_context(self.view, name, props, &context)
+    }
+
+    /// Render a component by tag name.
+    pub fn render_component(
+        &self,
+        tag: &str,
+        props: impl Serialize,
+    ) -> Result<Fragment, ViewError> {
+        let context = RenderContext::with_csrf_token(self.csrf_token.as_deref());
+        Fragment::from_component_with_context(self.view, tag, props, &context)
+    }
+}
+
+impl Deref for RequestView<'_> {
+    type Target = View;
+
+    fn deref(&self) -> &Self::Target {
+        self.view
     }
 }
 

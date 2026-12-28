@@ -27,7 +27,8 @@ async fn shows_reset_request_form() {
 
     response.assert_ok();
     response.assert_contains("Reset password");
-    response.assert_contains("csrf_token");
+    response.assert_contains(r#"<input type="hidden" name="csrf_token" value=""#);
+    response.assert_does_not_contain(r#"name="csrf_token" value="""#);
 }
 
 #[tokio::test]
