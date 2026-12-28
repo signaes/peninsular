@@ -34,7 +34,7 @@ pub(crate) struct FileFingerprint {
 }
 
 impl FileFingerprint {
-    fn read(path: &Path) -> Option<Self> {
+    pub(crate) fn read(path: &Path) -> Option<Self> {
         let metadata = std::fs::metadata(path).ok()?;
 
         Some(Self {

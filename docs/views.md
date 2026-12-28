@@ -74,6 +74,15 @@ string. A malformed manifest is a load error rather than a panic. The same
 manifest-backed `static(...)` is available in components rendered through
 `render_component`.
 
+Production loads the manifest once at startup and keeps that copy for the life
+of the process. In development, runtime views refresh the manifest on request
+when `dist/assets.json` (or `dist/insular-tokens.css`) has a different
+modification time or size from the loaded copy, so pages rendered after a
+rebuild link the fresh hashed URLs and the asset fallback resolves them without
+restarting the application. When a refresh finds the manifest missing or
+unparsable, the runtime keeps the last good manifest and logs a warning instead
+of failing the request.
+
 ### Serving built assets
 
 `Application` mounts the built assets from `<views root>/dist` as the router's
@@ -88,6 +97,9 @@ fallback, so the framework serves them without any application route and
 - `/insular-tokens.css` is served from `<views root>/dist/insular-tokens.css`
   (or from the built tokens URL the manifest lists, which also resolves
   directly).
+
+In development the fallback uses the refreshed manifest on each request; in
+production it uses the manifest loaded at startup.
 
 When the manifest is absent or has no entry for a logical name, the request
 falls back to `<views root>/dist/static/<name>`, so a non-hashed file still

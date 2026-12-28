@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use insular::insular_core::expr::ExprFunctions;
 
 use super::*;
 
 #[test]
 fn functions_expose_static_and_ignore_unknown_calls() {
-    let manifest = AssetManifest::default();
+    let manifest = Arc::new(AssetManifest::default());
     let functions = ViewFunctions::with_csrf_token(manifest, None);
 
     assert_eq!(
@@ -18,7 +20,7 @@ fn functions_expose_static_and_ignore_unknown_calls() {
 
 #[test]
 fn functions_expose_csrf_token_from_request_context() {
-    let manifest = AssetManifest::default();
+    let manifest = Arc::new(AssetManifest::default());
 
     let with_token = ViewFunctions::with_csrf_token(manifest.clone(), Some("abc".to_string()));
     assert_eq!(with_token.call("csrf_token", &[]), Some(Value::from("abc")));

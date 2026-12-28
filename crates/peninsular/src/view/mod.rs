@@ -2,6 +2,7 @@
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use insular::{Props, Value, ViewEngine, ViewEngineError};
 use serde::Serialize;
@@ -11,6 +12,7 @@ pub use page::{Fragment, Page, PageOrFragment};
 mod assets;
 mod axum;
 mod functions;
+mod manifest_cache;
 mod page;
 mod props;
 pub(crate) mod reload;
@@ -21,6 +23,7 @@ mod tokens;
 
 use crate::config::Environment;
 pub(crate) use assets::AssetManifest;
+use manifest_cache::ManifestCache;
 use render::RenderContext;
 
 /// A loaded view engine that renders `insular` pages and components.
@@ -28,7 +31,7 @@ use render::RenderContext;
 pub struct View {
     engine: ViewEngine,
     root: PathBuf,
-    manifest: AssetManifest,
+    manifest: ManifestCache,
     environment: Environment,
 }
 
@@ -78,7 +81,7 @@ impl View {
     pub fn load(views_root: impl AsRef<Path>) -> Result<Self, ViewError> {
         let root = views_root.as_ref().to_path_buf();
         let engine = ViewEngine::load(&root)?;
-        let manifest = AssetManifest::load(&root)?;
+        let manifest = ManifestCache::load(&root)?;
 
         Ok(Self {
             engine,
@@ -123,9 +126,15 @@ impl View {
         &self.engine
     }
 
-    /// Return the runtime asset manifest loaded from `dist/assets.json`.
-    pub(crate) fn manifest(&self) -> &AssetManifest {
-        &self.manifest
+    /// Return a snapshot of the runtime asset manifest from `dist/assets.json`.
+    ///
+    /// In development the snapshot is refreshed when `dist/assets.json` or the
+    /// tokens stylesheet changes, so pages and the asset fallback pick up
+    /// rebuilt hashes without a restart. Production keeps the manifest loaded
+    /// at startup.
+    pub(crate) fn manifest(&self) -> Arc<AssetManifest> {
+        self.manifest
+            .snapshot(self.environment == Environment::Development)
     }
 }
 

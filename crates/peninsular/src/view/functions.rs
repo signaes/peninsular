@@ -1,5 +1,7 @@
 //! Template expression functions for runtime views.
 
+use std::sync::Arc;
+
 use insular::Value;
 use insular::insular_core::expr::ExprFunctions;
 
@@ -8,13 +10,13 @@ use super::assets::AssetManifest;
 /// Expression functions available while rendering runtime views.
 #[derive(Debug, Clone)]
 pub struct ViewFunctions {
-    manifest: AssetManifest,
+    manifest: Arc<AssetManifest>,
     csrf_token: Option<String>,
 }
 
 impl ViewFunctions {
     /// Build a function registry carrying the current request's CSRF token.
-    pub fn with_csrf_token(manifest: AssetManifest, csrf_token: Option<String>) -> Self {
+    pub fn with_csrf_token(manifest: Arc<AssetManifest>, csrf_token: Option<String>) -> Self {
         Self {
             manifest,
             csrf_token,

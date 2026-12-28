@@ -153,6 +153,92 @@ fn runtime_page_links_tokens_file_built_next_to_manifest() {
 }
 
 #[test]
+fn development_view_refreshes_manifest_when_assets_json_changes() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_manifest(
+        &root,
+        r#"{
+            "/static/style.css": "/static/style.aaaa1111.css",
+            "/static/logo.svg": "/static/logo.old.svg",
+            "/insular-tokens.css": "/insular-tokens.old.css"
+        }"#,
+    );
+
+    let view = View::load(&root)
+        .unwrap()
+        .with_environment(crate::config::Environment::Development);
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+    assert!(html.contains("/static/style.aaaa1111.css"));
+    assert!(html.contains("/insular-tokens.old.css"));
+
+    write_manifest(
+        &root,
+        r#"{
+            "/static/style.css": "/static/style.bbbb2222.css",
+            "/static/logo.svg": "/static/logo.new.svg",
+            "/insular-tokens.css": "/insular-tokens.new.css"
+        }"#,
+    );
+
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+    assert!(html.contains("/static/style.bbbb2222.css"));
+    assert!(html.contains("/insular-tokens.new.css"));
+    assert!(!html.contains("aaaa1111"));
+    assert!(!html.contains("insular-tokens.old.css"));
+
+    let fragment = view
+        .render_component("badge", serde_json::json!({"label": "New"}))
+        .unwrap();
+    let fragment_html = insular::render_nodes(&fragment.nodes);
+    assert!(fragment_html.contains("/static/logo.new.svg"));
+}
+
+#[test]
+fn production_view_keeps_manifest_loaded_at_startup() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_manifest(
+        &root,
+        r#"{"/static/style.css": "/static/style.aaaa1111.css"}"#,
+    );
+
+    let view = View::load(&root)
+        .unwrap()
+        .with_environment(crate::config::Environment::Production);
+    write_manifest(
+        &root,
+        r#"{"/static/style.css": "/static/style.bbbb2222.css"}"#,
+    );
+
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+    assert!(html.contains("/static/style.aaaa1111.css"));
+    assert!(!html.contains("bbbb2222"));
+}
+
+#[test]
+fn development_view_keeps_last_good_manifest_on_broken_or_missing_manifest() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_manifest(
+        &root,
+        r#"{"/static/style.css": "/static/style.aaaa1111.css"}"#,
+    );
+
+    let view = View::load(&root)
+        .unwrap()
+        .with_environment(crate::config::Environment::Development);
+
+    write_manifest(&root, "{not json");
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+    assert!(html.contains("/static/style.aaaa1111.css"));
+
+    std::fs::remove_file(root.join("dist/assets.json")).unwrap();
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+    assert!(html.contains("/static/style.aaaa1111.css"));
+}
+
+#[test]
 fn runtime_page_merges_data_collections_sidecar_and_page_metadata() {
     let dir = views_fixture();
     let root = dir.path().join("views");

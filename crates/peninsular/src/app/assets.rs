@@ -41,7 +41,8 @@ pub(crate) async fn serve(State(state): State<AppState>, method: Method, uri: Ur
         return StatusCode::NOT_FOUND.into_response();
     }
 
-    let Some(relative) = state.view.manifest().resolve_request_path(uri.path()) else {
+    let manifest = state.view.manifest();
+    let Some(relative) = manifest.resolve_request_path(uri.path()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
 

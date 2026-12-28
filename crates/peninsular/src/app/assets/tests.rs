@@ -4,6 +4,7 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 
 use super::*;
+use crate::config::Environment;
 use crate::testing::TestApp;
 
 const CSS: &str = "body{color:red}";
@@ -192,6 +193,106 @@ async fn manifest_paths_escaping_dist_are_rejected() {
         .await
         .unwrap()
         .assert_not_found();
+}
+
+const STYLED_LAYOUT: &str = r#"<html><head><link rel="stylesheet" href="{{ static('style.css') }}"></head><body><slot></slot></body></html>"#;
+
+const REBUILT_CSS: &str = "body{color:blue}";
+const REBUILT_MANIFEST: &str = r#"{
+    "/static/style.css": "/static/style.b1c2d3e4f5.css",
+    "/static/fonts/Inter.ttf": "/static/fonts/Inter.29160a80.ttf",
+    "/static/logo_sil.svg": "/static/logo.5c79.svg",
+    "/insular-tokens.css": "/insular-tokens.css"
+}"#;
+
+fn rewrite_rebuilt_assets(views: &Path) {
+    std::fs::write(views.join("dist/static/style.b1c2d3e4f5.css"), REBUILT_CSS).unwrap();
+    std::fs::write(views.join("dist/assets.json"), REBUILT_MANIFEST).unwrap();
+}
+
+async fn dev_styled_app(dir: &tempfile::TempDir, env: Environment) -> TestApp {
+    let views = dir.path().join("app/views");
+    std::fs::write(views.join("layouts/application.html"), STYLED_LAYOUT).unwrap();
+    TestApp::new_in_with_env(dir.path(), env)
+        .await
+        .unwrap()
+        .route("/", get(home))
+}
+
+#[tokio::test]
+async fn development_refreshes_rewritten_manifest_for_pages_and_asset_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    let app = dev_styled_app(&dir, Environment::Development).await;
+
+    app.get("/")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_contains("/static/style.a0182bec.css");
+
+    rewrite_rebuilt_assets(&views);
+
+    app.get("/")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_contains("/static/style.b1c2d3e4f5.css")
+        .assert_does_not_contain("/static/style.a0182bec.css");
+
+    let logical = app.get("/static/style.css").await.unwrap();
+    logical
+        .assert_ok()
+        .assert_header("content-type", "text/css");
+    assert_eq!(logical.body().as_ref(), REBUILT_CSS.as_bytes());
+
+    let hashed = app.get("/static/style.b1c2d3e4f5.css").await.unwrap();
+    hashed.assert_ok();
+    assert_eq!(hashed.body().as_ref(), REBUILT_CSS.as_bytes());
+}
+
+#[tokio::test]
+async fn production_keeps_startup_manifest_after_a_rewrite() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    let app = dev_styled_app(&dir, Environment::Production).await;
+
+    rewrite_rebuilt_assets(&views);
+
+    app.get("/")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_contains("/static/style.a0182bec.css")
+        .assert_does_not_contain("/static/style.b1c2d3e4f5.css");
+
+    let logical = app.get("/static/style.css").await.unwrap();
+    logical.assert_ok();
+    assert_eq!(logical.body().as_ref(), CSS.as_bytes());
+}
+
+#[tokio::test]
+async fn development_broken_manifest_keeps_last_good_pages_and_assets() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    let app = dev_styled_app(&dir, Environment::Development).await;
+
+    std::fs::write(views.join("dist/assets.json"), "{not json").unwrap();
+
+    app.get("/")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_contains("/static/style.a0182bec.css");
+
+    let logical = app.get("/static/style.css").await.unwrap();
+    logical
+        .assert_ok()
+        .assert_header("content-type", "text/css");
+    assert_eq!(logical.body().as_ref(), CSS.as_bytes());
 }
 
 #[test]
