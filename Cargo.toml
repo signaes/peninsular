@@ -64,7 +64,7 @@ serial_test = "3.2"
 # Dev patch: the published insular 0.6.0-alpha.3 lacks the `insular::dev`
 # library loop. Remove when insular publishes 0.6.0-alpha.4.
 [patch.crates-io]
-insular = { path = "../../insular/crates/insular" }
+insular = { path = "../insular/crates/insular" }
 
 [profile.release]
 opt-level = 3
