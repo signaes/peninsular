@@ -51,6 +51,8 @@ pub fn generate_scaffold_views(root: &Path, module_name: &str) -> Result<()> {
             r#"<h2>{{{{ title }}}}</h2>
 
 <form method="post" action="/{module_name}">
+  <input type="hidden" name="csrf_token" value="{{{{ csrf_token() }}}}" :if="csrf_token()">
+
   <label>Title</label>
   <input type="text" name="title">
 
@@ -71,6 +73,7 @@ pub fn generate_scaffold_views(root: &Path, module_name: &str) -> Result<()> {
 
 <form method="post" action="/{module_name}/{{{{ record.id }}}}">
   <input type="hidden" name="_method" value="put">
+  <input type="hidden" name="csrf_token" value="{{{{ csrf_token() }}}}" :if="csrf_token()">
 
   <label>Title</label>
   <input type="text" name="title" value="{{{{ record.title }}}}">

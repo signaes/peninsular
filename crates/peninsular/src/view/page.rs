@@ -3,6 +3,7 @@
 use axum::http::StatusCode;
 use serde::Serialize;
 
+use super::render::RenderContext;
 use super::{View, ViewError};
 
 /// A full-page response carrying an `mrk::Node` AST.
@@ -44,8 +45,18 @@ impl Page {
         name: &str,
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
+        Self::from_template_with_context(view, name, props, &RenderContext::default())
+    }
+
+    /// Render a page template with request-scoped template context.
+    pub(crate) fn from_template_with_context(
+        view: &View,
+        name: &str,
+        props: impl Serialize,
+        context: &RenderContext,
+    ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = super::render::render_page(view, name, &props, None)?;
+        let nodes = super::render::render_page(view, name, &props, None, context)?;
         let nodes = super::tokens::inject_tokens_link(nodes, view.manifest().tokens_url());
 
         Ok(Self {
@@ -75,8 +86,18 @@ impl Fragment {
         tag: &str,
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
+        Self::from_component_with_context(view, tag, props, &RenderContext::default())
+    }
+
+    /// Render a registered component with request-scoped template context.
+    pub(crate) fn from_component_with_context(
+        view: &View,
+        tag: &str,
+        props: impl Serialize,
+        context: &RenderContext,
+    ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = super::render::render_component(view, tag, &props)?;
+        let nodes = super::render::render_component(view, tag, &props, context)?;
 
         Ok(Self {
             nodes,
@@ -91,7 +112,8 @@ impl Fragment {
         props: impl Serialize,
     ) -> Result<Self, ViewError> {
         let props = super::serialize_props(props)?;
-        let nodes = super::render::render_page(view, name, &props, Some(None))?;
+        let nodes =
+            super::render::render_page(view, name, &props, Some(None), &RenderContext::default())?;
 
         Ok(Self {
             nodes,

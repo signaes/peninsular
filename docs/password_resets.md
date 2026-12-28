@@ -236,7 +236,7 @@ field, which the framework rewrites to `PUT` before routing.
   <h1>Reset password</h1>
 
   <form method="post" action="/password_resets">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()" />
     <label for="email">Email</label>
     <input type="email" name="email" id="email" required />
     <button type="submit">Send reset link</button>
@@ -252,7 +252,7 @@ field, which the framework rewrites to `PUT` before routing.
 
   <form method="post" action="/password_resets">
     <input type="hidden" name="_method" value="put" />
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()" />
     <input type="hidden" name="token" value="{{ token }}" />
 
     <label for="password">New password</label>

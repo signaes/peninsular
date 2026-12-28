@@ -6,28 +6,40 @@ prevent fixation attacks.
 
 ## Rendering the token
 
-Use `ControllerContext::csrf_token` in a handler:
+Views render the hidden field themselves with the `csrf_token()` template
+helper. `ControllerContext::view()` binds the current request session to the
+view renderer, so the handler passes no `csrf_token` prop:
 
 ```rust
 async fn new(ctx: ControllerContext) -> Result<Response, Error> {
-    let page = ctx.view().render_page(
-        "posts/new",
-        serde_json::json!({
-            "csrf_token": ctx.csrf_token(),
-        }),
-    )?;
+    let page = ctx.view().render_page("posts/new", serde_json::json!({}))?;
     Ok(page.into_response())
 }
 ```
 
-In a view, include the token as a hidden field:
+In a view, write the hidden field with the helper:
 
 ```html
 <form method="post" action="/posts">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()">
   <!-- fields -->
 </form>
 ```
+
+`csrf_token()` returns the token for the current request session, generating
+one on first use, and returns `null` when rendering outside a request context
+(for example a test without a session). With `:if="csrf_token()"` the input is
+omitted entirely in that case, and nothing panics.
+
+The helper returns only the token, not the whole `<input>` element. Insular
+escapes `{{ … }}` output, including attribute values, and its `:html`
+directive replaces an element's children rather than emitting a bare fragment,
+so a whole-element helper would either be escaped or need a wrapper. Writing
+the input with normal attribute interpolation lets the renderer escape the
+token for attribute context.
+
+`ControllerContext::csrf_token()` remains available in Rust handlers when you
+need the raw token, for example for a `<meta>` tag or manual validation.
 
 ## Validating the token
 

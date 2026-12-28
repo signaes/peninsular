@@ -10,7 +10,7 @@ use crate::i18n::I18n;
 use crate::jobs::Job;
 use crate::repository::{SqlxModel, SqlxRepository, SqlxTransaction};
 use crate::session::Session;
-use crate::view::View;
+use crate::view::{RequestView, View};
 
 /// Per-request context passed to controller actions.
 ///
@@ -46,9 +46,12 @@ impl ControllerContext {
         &self.config
     }
 
-    /// Return a reference to the view engine.
-    pub fn view(&self) -> &View {
-        &self.view
+    /// Return a view bound to the current request's session context.
+    ///
+    /// Request-scoped template helpers such as `csrf_token()` read the token
+    /// from this context while rendering.
+    pub fn view(&self) -> RequestView<'_> {
+        RequestView::new(&self.view, Some(self.csrf_token()))
     }
 
     /// Return a reference to the current session.

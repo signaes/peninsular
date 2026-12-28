@@ -63,7 +63,6 @@ pub async fn new_handler(
         "password_resets/new",
         serde_json::json!({
             "title": "Reset password",
-            "csrf_token": ctx.csrf_token(),
         }),
     )?;
 
@@ -135,7 +134,6 @@ pub async fn edit_handler(
         serde_json::json!({
             "title": "Choose a new password",
             "token": token,
-            "csrf_token": ctx.csrf_token(),
         }),
     )?;
 

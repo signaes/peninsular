@@ -1,5 +1,7 @@
 use super::*;
 
+const CSRF_FORM: &str = r#"<form method="post" action="/form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()"><input type="text" name="title"></form>"#;
+
 const LAYOUT: &str = r#"<!DOCTYPE html>
 <html>
 <head>
@@ -264,8 +266,14 @@ fn runtime_render_supports_explicit_layout_override() {
     let view = View::load(&root).unwrap();
     let props = super::serialize_props(serde_json::json!({"title": "Override"})).unwrap();
 
-    let nodes =
-        super::render::render_page(&view, "hello", &props, Some(Some("application"))).unwrap();
+    let nodes = super::render::render_page(
+        &view,
+        "hello",
+        &props,
+        Some(Some("application")),
+        &RenderContext::default(),
+    )
+    .unwrap();
     let html = insular::render_nodes(&nodes);
 
     assert!(html.contains("<h1>Override</h1>"));
@@ -310,4 +318,128 @@ fn runtime_render_reports_sidecar_errors() {
         .render_page("hello", serde_json::json!({"title": "Hi"}))
         .unwrap_err();
     assert!(err.to_string().contains("JSON error"));
+}
+
+#[test]
+fn runtime_csrf_token_helper_renders_escaped_hidden_field() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(root.join("pages/form.html"), CSRF_FORM).unwrap();
+    std::fs::write(
+        root.join("components/csrf_form.html"),
+        r#"<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()">"#,
+    )
+    .unwrap();
+
+    let view = View::load(&root).unwrap();
+    let request_view = RequestView::new(&view, Some("a\"b&c<d>".to_string()));
+    let page = request_view
+        .render_page("form", serde_json::json!({}))
+        .unwrap();
+    let html = insular::render_nodes(&page.nodes);
+
+    assert!(
+        html.contains(r#"<input type="hidden" name="csrf_token" value="a&quot;b&amp;c&lt;d&gt;">"#),
+        "{html}"
+    );
+
+    let fragment = request_view
+        .render_component("csrf_form", serde_json::json!({}))
+        .unwrap();
+    assert_eq!(
+        insular::render_nodes(&fragment.nodes),
+        r#"<input type="hidden" name="csrf_token" value="a&quot;b&amp;c&lt;d&gt;">"#
+    );
+}
+
+#[test]
+fn runtime_csrf_token_helper_is_skipped_when_token_is_absent() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(root.join("pages/form.html"), CSRF_FORM).unwrap();
+    std::fs::write(
+        root.join("components/csrf_form.html"),
+        r#"<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" :if="csrf_token()">"#,
+    )
+    .unwrap();
+
+    let view = View::load(&root).unwrap();
+    let page = view.render_page("form", serde_json::json!({})).unwrap();
+    let html = insular::render_nodes(&page.nodes);
+    assert!(!html.contains("csrf_token"), "{html}");
+    assert!(!html.contains(r#"type="hidden""#), "{html}");
+
+    let empty = RequestView::new(&view, Some(String::new()));
+    let page = empty.render_page("form", serde_json::json!({})).unwrap();
+    let html = insular::render_nodes(&page.nodes);
+    assert!(!html.contains("csrf_token"), "{html}");
+
+    let fragment = view
+        .render_component("csrf_form", serde_json::json!({}))
+        .unwrap();
+    assert_eq!(insular::render_nodes(&fragment.nodes), "");
+}
+
+#[derive(serde::Deserialize)]
+struct CsrfFormPayload {
+    csrf_token: String,
+    title: String,
+}
+
+impl crate::HasCsrfToken for CsrfFormPayload {
+    fn csrf_token(&self) -> &str {
+        &self.csrf_token
+    }
+}
+
+async fn render_csrf_form(
+    ::axum::extract::State(state): ::axum::extract::State<crate::AppState>,
+    ::axum::extract::Extension(session): ::axum::extract::Extension<crate::Session>,
+) -> Result<::axum::response::Response, crate::Error> {
+    let ctx = crate::ControllerContext::new(state, session);
+    let page = ctx.view().render_page("form", serde_json::json!({}))?;
+    Ok(::axum::response::IntoResponse::into_response(page))
+}
+
+async fn submit_csrf_form(
+    crate::CsrfForm(form): crate::CsrfForm<CsrfFormPayload>,
+) -> ::axum::response::Response {
+    ::axum::response::IntoResponse::into_response(format!("saved {}", form.title))
+}
+
+#[tokio::test]
+async fn rendered_csrf_field_posts_and_passes_csrf_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let views = dir.path().join("app/views");
+    std::fs::create_dir_all(views.join("pages")).unwrap();
+    std::fs::create_dir_all(views.join("layouts")).unwrap();
+    std::fs::write(views.join("insular.json"), r#"{"layout": "application"}"#).unwrap();
+    std::fs::write(
+        views.join("layouts/application.html"),
+        "<main><slot></slot></main>",
+    )
+    .unwrap();
+    std::fs::write(views.join("pages/form.html"), CSRF_FORM).unwrap();
+
+    let app = crate::testing::TestApp::new_in(dir.path())
+        .await
+        .unwrap()
+        .route("/form", ::axum::routing::get(render_csrf_form))
+        .route("/form", ::axum::routing::post(submit_csrf_form));
+
+    let (token, cookie) = app.csrf_token();
+    let app = app.with_cookie(cookie);
+    let page = app.get("/form").await.unwrap();
+    page.assert_ok();
+    let expected = format!(r#"<input type="hidden" name="csrf_token" value="{token}">"#);
+    page.assert_contains(&expected);
+
+    let submitted = app
+        .post_form(
+            "/form",
+            &[("csrf_token", token), ("title", "Hello".to_string())],
+        )
+        .await
+        .unwrap();
+    submitted.assert_ok().assert_contains("saved Hello");
 }

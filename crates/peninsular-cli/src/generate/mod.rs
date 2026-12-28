@@ -113,6 +113,14 @@ mod tests {
         assert!(root.path().join("app/views/posts/show.html").exists());
         assert!(root.path().join("app/views/posts/new.html").exists());
         assert!(root.path().join("app/views/posts/edit.html").exists());
+
+        let new_view = fs::read_to_string(root.path().join("app/views/posts/new.html")).unwrap();
+        assert!(new_view.contains(r#"value="{{ csrf_token() }}""#));
+        assert!(new_view.contains(r#":if="csrf_token()""#));
+
+        let edit_view = fs::read_to_string(root.path().join("app/views/posts/edit.html")).unwrap();
+        assert!(edit_view.contains(r#"value="{{ csrf_token() }}""#));
+        assert!(edit_view.contains(r#":if="csrf_token()""#));
     }
 
     #[test]
