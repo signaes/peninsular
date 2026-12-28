@@ -99,7 +99,7 @@ Public modules:
 ### `crates/peninsular-cli`
 
 - `peninsular new <name>` — scaffold a new app.
-- `peninsular serve` — run with dev defaults and hot reload of templates.
+- `peninsular serve` — load config, apply migrations, build views through `insular::Site`, start the app with `cargo run`, print the bind URL, and poll the views root to rebuild `dist` on changes.
 - `peninsular migrate` — run pending migrations.
 - `peninsular seed` — run the application-owned seed binary (`cargo run --bin seed`), which loads config, applies pending migrations, calls `seeds::run`, prints the report, and propagates its exit code.
 - `peninsular generate <scaffold|controller|model|migration>` — code generators.
@@ -204,7 +204,7 @@ Workspace dependencies:
 - `axum` 0.8
 - `sqlx` with `runtime-tokio`, `sqlite`
 - `tokio`
-- `insular` 0.6.0-alpha.3 (crates.io)
+- `insular` 0.6.0-alpha.3 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
 - `mrk` 0.11.1 (crates.io)
 - `serde`, `serde_json`
 - `tracing`
@@ -235,7 +235,7 @@ Implemented:
 - `csrf` — token generation and validation.
 - `auth` — `Authenticate` trait + sign-in/sign-out/current-user helpers.
 - `hello` example with model, controller, views, migrations, and integration tests.
-- `peninsular-cli` commands: `new`, `serve` (migration-only in M0), `migrate`, `generate` (controller, model, migration, scaffold).
+- `peninsular-cli` commands: `new`, `serve`, `migrate`, `generate` (controller, model, migration, scaffold).
 
 Still pending for M0:
 
@@ -252,7 +252,7 @@ Still pending for M0:
 - `Config` now stores `project_root` so `Application::new` can resolve migrations and views relative to the loaded config root instead of `std::env::current_dir()`.
 - `View::load` takes the view-root directory directly rather than the project root; the framework passes `config.views_root`.
 - `Controller` actions return `impl Future<Output = Result<Response, Error>> + Send` instead of `async fn` so generated route handlers satisfy Axum's `Handler` trait.
-- `peninsular serve` runs migrations only in M0; the actual server is started with `cargo run`.
+- `peninsular serve` is the development server (2026-12-28, card main-0040): it requires `Peninsular.toml` and `Cargo.toml`, applies pending migrations, builds the configured views root through `insular::Site::load`/`Site::build` (peninsular-cli enables insular's `site` feature; the runtime crate keeps it off), starts `cargo run` and propagates its exit code, prints the bind URL, and polls the views root to rebuild `dist` when sources change while ignoring `dist` itself. Ctrl-C stops the child cleanly; a failed build reports its diagnostics and exits non-zero without starting the app.
 - The `peninsular-cli` binary target is named `peninsular` (for the command-line UX) and has `doc = false` to avoid a workspace doc collision with the `peninsular` library crate.
 - Multi-model transactions were moved from M2 to M1 and implemented via `ControllerContext::transaction` using `SqlxTransaction`.
 

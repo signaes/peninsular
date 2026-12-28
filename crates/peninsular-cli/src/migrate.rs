@@ -11,7 +11,7 @@ pub async fn run() -> Result<()> {
     run_in(&root, config).await
 }
 
-async fn run_in(root: &std::path::Path, config: peninsular::Config) -> Result<()> {
+pub(crate) async fn run_in(root: &std::path::Path, config: peninsular::Config) -> Result<()> {
     let db = Database::connect(&config.database_url)
         .await
         .context("failed to connect to database")?;

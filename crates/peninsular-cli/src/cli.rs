@@ -119,6 +119,12 @@ mod tests {
     }
 
     #[test]
+    fn parses_serve() {
+        let serve = Cli::try_parse_from(["peninsular", "serve"]).unwrap();
+        assert!(matches!(serve, Cli::Serve));
+    }
+
+    #[test]
     fn parses_docs_and_generate_subcommands() {
         let docs = Cli::try_parse_from(["peninsular", "docs", "--list"]).unwrap();
         assert!(matches!(docs, Cli::Docs { list: true, .. }));
