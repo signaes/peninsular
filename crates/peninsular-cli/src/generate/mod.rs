@@ -71,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn migration_generates_sqlite_and_postgres_files() {
+    fn migration_generates_sqlite_file_only() {
         let root = tempfile::tempdir().unwrap();
 
         migration(root.path(), "create_posts").unwrap();
@@ -82,12 +82,7 @@ mod tests {
             .collect();
         assert_eq!(files.len(), 1);
         assert!(files[0].starts_with("001_create_posts"));
-        assert!(
-            root.path()
-                .join("migrations/postgres")
-                .join(&files[0])
-                .exists()
-        );
+        assert!(!root.path().join("migrations/postgres").exists());
     }
 
     #[test]
@@ -113,14 +108,7 @@ mod tests {
         .unwrap();
         assert!(sqlite_sql.contains("CREATE TABLE posts"));
 
-        let postgres_sql = fs::read_to_string(
-            root.path()
-                .join("migrations/postgres")
-                .join(&sqlite_migrations[0]),
-        )
-        .unwrap();
-        assert!(postgres_sql.contains("CREATE TABLE posts"));
-
+        assert!(!root.path().join("migrations/postgres").exists());
         assert!(root.path().join("app/views/posts/index.html").exists());
         assert!(root.path().join("app/views/posts/show.html").exists());
         assert!(root.path().join("app/views/posts/new.html").exists());

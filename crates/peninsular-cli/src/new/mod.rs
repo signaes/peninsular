@@ -1,7 +1,7 @@
 //! `peninsular new` command.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 
@@ -9,7 +9,7 @@ mod templates;
 
 use templates::*;
 
-const PENINSULAR_PATH: &str = env!("CARGO_MANIFEST_DIR");
+const PENINSULAR_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Scaffold a new Peninsular application in `<root>/<name>`.
 pub fn run(name: &str) -> Result<()> {
@@ -70,21 +70,8 @@ pub fn convert(root: &Path, name: Option<&str>) -> Result<()> {
 }
 
 fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<()> {
-    let peninsular_path = Path::new(PENINSULAR_PATH)
-        .join("..")
-        .join("peninsular")
-        .canonicalize()
-        .context("failed to locate peninsular crate")?;
-    let workspace_root = peninsular_path
-        .parent()
-        .and_then(|path| path.parent())
-        .context("peninsular crate is not inside a workspace")?;
-
-    let files: [(&str, String); 18] = [
-        (
-            "Cargo.toml",
-            cargo_toml(name, &peninsular_path, workspace_root, project_root),
-        ),
+    let files: [(&str, String); 17] = [
+        ("Cargo.toml", cargo_toml(name)),
         ("Peninsular.toml", peninsular_toml(name)),
         ("src/main.rs", main_rs(name)),
         ("src/lib.rs", lib_rs().to_string()),
@@ -100,7 +87,6 @@ fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<
         ),
         ("app/views/pages/index.html", index_html().to_string()),
         ("migrations/sqlite/.gitkeep", String::new()),
-        ("migrations/postgres/.gitkeep", String::new()),
         ("tests/controllers/.gitkeep", String::new()),
         ("tests/jobs/.gitkeep", String::new()),
         ("tests/models/.gitkeep", String::new()),
@@ -159,16 +145,7 @@ fn write_file(root: &Path, relative: &str, content: &str) -> Result<()> {
     Ok(())
 }
 
-fn cargo_toml(
-    name: &str,
-    peninsular_path: &Path,
-    workspace_root: &Path,
-    project_root: &Path,
-) -> String {
-    let mrk = relative_path(project_root, &workspace_root.join("../mrk"));
-    let mrk_components = relative_path(project_root, &workspace_root.join("../mrk-components"));
-    let mrk_css = relative_path(project_root, &workspace_root.join("../mrk-css"));
-
+fn cargo_toml(name: &str) -> String {
     format!(
         r#"[package]
 name = "{name}"
@@ -177,51 +154,16 @@ edition = "2024"
 default-run = "{name}"
 
 [dependencies]
-peninsular = {{ path = "{}" }}
+peninsular = "{PENINSULAR_VERSION}"
 axum = {{ version = "0.8" }}
-sqlx = {{ version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "macros", "sqlite", "postgres", "migrate", "uuid", "chrono"] }}
+sqlx = {{ version = "0.8", default-features = false, features = ["macros", "sqlite", "chrono"] }}
 serde = {{ version = "1.0", features = ["derive"] }}
 serde_json = {{ version = "1.0" }}
 chrono = {{ version = "0.4", features = ["serde"] }}
-tokio = {{ version = "1.40", features = ["full"] }}
+tokio = {{ version = "1.40", features = ["macros", "rt-multi-thread"] }}
 tracing-subscriber = {{ version = "0.3" }}
-
-[patch.crates-io]
-mrk = {{ path = "{}" }}
-mrk-components = {{ path = "{}" }}
-mrk-css = {{ path = "{}" }}
 "#,
-        relative_path(project_root, peninsular_path).display(),
-        mrk.display(),
-        mrk_components.display(),
-        mrk_css.display(),
     )
-}
-
-fn relative_path(from: &Path, to: &Path) -> PathBuf {
-    let from = from.canonicalize().unwrap_or_else(|_| from.to_path_buf());
-    let to = to.canonicalize().unwrap_or_else(|_| to.to_path_buf());
-
-    let mut from_components = from.components().peekable();
-    let mut to_components = to.components().peekable();
-
-    while from_components.peek() == to_components.peek() {
-        if from_components.peek().is_none() {
-            break;
-        }
-        from_components.next();
-        to_components.next();
-    }
-
-    let mut result = PathBuf::new();
-    for _ in from_components {
-        result.push("..");
-    }
-    for component in to_components {
-        result.push(component.as_os_str());
-    }
-
-    result
 }
 
 #[cfg(test)]
@@ -244,7 +186,13 @@ mod tests {
         assert!(project.join("src/bin/jobs.rs").exists());
         assert!(project.join("app/views/layouts/application.html").exists());
         assert!(project.join("migrations/sqlite/.gitkeep").exists());
+        assert!(!project.join("migrations/postgres").exists());
         assert!(project.join("tests/controllers/.gitkeep").exists());
+
+        let manifest = fs::read_to_string(project.join("Cargo.toml")).unwrap();
+        assert!(manifest.contains(&format!("peninsular = \"{PENINSULAR_VERSION}\"")));
+        assert!(!manifest.contains("path ="));
+        assert!(!manifest.contains("postgres"));
         assert!(project.join("tests/jobs/.gitkeep").exists());
         assert!(project.join("tests/models/.gitkeep").exists());
         assert!(project.join("tests/integration/.gitkeep").exists());

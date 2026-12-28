@@ -22,19 +22,16 @@ const DEFAULT_FIELDS: GeneratedFields = GeneratedFields {
     updated_at: "updated_at",
 };
 
-/// Generate migration files for SQLite and Postgres.
+/// Generate a SQLite migration file.
 pub fn migration(root: &Path, name: &str) -> Result<()> {
     let prefix = next_migration_prefix(root)?;
     let base_name = to_snake_case(name);
     let file_name = format!("{prefix}_{base_name}.sql");
+    let path = root.join("migrations/sqlite").join(&file_name);
 
-    for dialect in ["sqlite", "postgres"] {
-        let dir = root.join("migrations").join(dialect);
-        let path = dir.join(&file_name);
-        ensure_parent(&path)?;
-        fs::write(&path, "-- Add migration here.\n")
-            .with_context(|| format!("failed to write {}", path.display()))?;
-    }
+    ensure_parent(&path)?;
+    fs::write(&path, "-- Add migration here.\n")
+        .with_context(|| format!("failed to write {}", path.display()))?;
 
     Ok(())
 }
@@ -60,30 +57,10 @@ pub fn create_table_migration(root: &Path, module_name: &str, table_name: &str) 
         updated_at = fields.updated_at,
     );
 
-    let postgres_sql = format!(
-        r#"CREATE TABLE {table_name} (
-    id SERIAL PRIMARY KEY,
-    {title} TEXT NOT NULL,
-    {body} TEXT NOT NULL,
-    {created_at} TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    {updated_at} TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-"#,
-        title = fields.title,
-        body = fields.body,
-        created_at = fields.created_at,
-        updated_at = fields.updated_at,
-    );
-
     let sqlite_path = root.join("migrations/sqlite").join(&file_name);
     ensure_parent(&sqlite_path)?;
     fs::write(&sqlite_path, sqlite_sql)
         .with_context(|| format!("failed to write {}", sqlite_path.display()))?;
-
-    let postgres_path = root.join("migrations/postgres").join(&file_name);
-    ensure_parent(&postgres_path)?;
-    fs::write(&postgres_path, postgres_sql)
-        .with_context(|| format!("failed to write {}", postgres_path.display()))?;
 
     Ok(())
 }

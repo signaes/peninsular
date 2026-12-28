@@ -48,7 +48,7 @@ pub use error::Error;
 pub use i18n::{Catalog, I18n, I18nError};
 pub use jobs::{Job, JobError, JobRegistry, Perform, QueueConfig, WorkerPool};
 pub use model::{Model, ModelError};
-pub use peninsular_macros::{CrudModel, embed_views};
+pub use peninsular_macros::{CrudModel, Job, embed_views};
 pub use repository::{
     Direction, Filter, FilterValue, Paginated, Pagination, Query, Repository, SqlxModel,
     SqlxRepository, SqlxTransaction,

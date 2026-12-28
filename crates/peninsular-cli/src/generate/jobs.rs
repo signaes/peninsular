@@ -20,7 +20,7 @@ pub fn job(root: &Path, name: &str) -> Result<()> {
         .with_context(|| format!("failed to write {}", file_path.display()))?;
 
     update_module_index(root, "src/jobs", &module_name)?;
-    register_in_registry(root, &struct_name)?;
+    register_in_registry(root, &module_name, &struct_name)?;
     generate_job_test(root, &module_name, &struct_name)?;
 
     Ok(())
@@ -30,8 +30,8 @@ fn job_source(struct_name: &str) -> String {
     format!(
         r#"//! {struct_name} background job.
 
-use peninsular::jobs::{{Job, Perform, JobError}};
-use peninsular_macros::Job;
+use peninsular::Job;
+use peninsular::jobs::{{Perform, JobError}};
 
 /// A {struct_name} job.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Job)]
@@ -50,12 +50,14 @@ impl Perform for {struct_name} {{
     )
 }
 
-/// Insert `registry.register::<StructName>();` into `register_all` in `src/jobs.rs`.
-fn register_in_registry(root: &Path, struct_name: &str) -> Result<()> {
+/// Insert the job import and `registry.register::<StructName>();` into `src/jobs.rs`.
+fn register_in_registry(root: &Path, module_name: &str, struct_name: &str) -> Result<()> {
     let index_path = root.join("src/jobs.rs");
 
     let mut contents = fs::read_to_string(&index_path)
         .with_context(|| format!("failed to read {}", index_path.display()))?;
+
+    add_job_import(&mut contents, module_name, struct_name);
 
     let registration = format!("    registry.register::<{struct_name}>();");
     if contents.contains(&registration) {
@@ -89,12 +91,11 @@ fn register_in_registry(root: &Path, struct_name: &str) -> Result<()> {
 
     let body_end = body_end.ok_or_else(|| anyhow::anyhow!("register_all has unbalanced braces"))?;
 
-    // If the body is empty (`{}`), make it multiline first.
     if body_end == body_start + 1 {
-        contents.insert(body_end, '\n');
+        contents.insert_str(body_start + 1, &format!("\n{registration}\n"));
+    } else {
+        contents.insert_str(body_end, &format!("{registration}\n"));
     }
-
-    contents.insert_str(body_end, &format!("{registration}\n"));
 
     // Remove the placeholder parameter if it is still present.
     contents = contents.replace(
@@ -106,6 +107,24 @@ fn register_in_registry(root: &Path, struct_name: &str) -> Result<()> {
         .with_context(|| format!("failed to write {}", index_path.display()))?;
 
     Ok(())
+}
+
+fn add_job_import(contents: &mut String, module_name: &str, struct_name: &str) {
+    let import = format!("use crate::jobs::{module_name}::{struct_name};");
+    if contents.contains(&import) {
+        return;
+    }
+
+    let mut insert_at = 0;
+    let mut offset = 0;
+    for line in contents.lines() {
+        offset += line.len() + 1;
+        if line.starts_with("use ") {
+            insert_at = offset;
+        }
+    }
+
+    contents.insert_str(insert_at, &format!("{import}\n"));
 }
 
 fn generate_job_test(root: &Path, module_name: &str, struct_name: &str) -> Result<()> {
@@ -163,17 +182,26 @@ mod tests {
         )
         .unwrap();
 
-        register_in_registry(root.path(), "SendEmail").unwrap();
-        register_in_registry(root.path(), "SendEmail").unwrap();
+        register_in_registry(root.path(), "send_email", "SendEmail").unwrap();
+        register_in_registry(root.path(), "send_email", "SendEmail").unwrap();
 
         let contents = fs::read_to_string(root.path().join("src/jobs.rs")).unwrap();
+        assert_eq!(
+            contents
+                .matches("use crate::jobs::send_email::SendEmail;")
+                .count(),
+            1
+        );
         assert_eq!(
             contents
                 .matches("registry.register::<SendEmail>();")
                 .count(),
             1
         );
-        assert!(contents.contains("fn register_all(registry: &mut JobRegistry)"));
+        assert!(contents.contains(
+            "fn register_all(registry: &mut JobRegistry) {\n    \
+             registry.register::<SendEmail>();\n}"
+        ));
     }
 
     #[test]
@@ -198,6 +226,7 @@ mod tests {
         assert!(source.contains("impl Perform for SendEmail"));
         let index = fs::read_to_string(root.path().join("src/jobs.rs")).unwrap();
         assert!(index.contains("pub mod send_email;"));
+        assert!(index.contains("use crate::jobs::send_email::SendEmail;"));
         assert!(index.contains("registry.register::<SendEmail>();"));
         let test = fs::read_to_string(root.path().join("tests/jobs/send_email_test.rs")).unwrap();
         assert!(test.contains("use my_app::jobs::send_email::SendEmail;"));
