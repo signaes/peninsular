@@ -22,6 +22,7 @@ insular = { workspace = true, default-features = false, features = ["site"] }
 clap = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true, features = ["process"] }
+toml = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 

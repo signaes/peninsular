@@ -5,6 +5,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod cli;
+mod dev;
 mod docs;
 mod generate;
 mod jobs;
@@ -28,6 +29,12 @@ async fn main() -> anyhow::Result<()> {
     match cli {
         Cli::New { name } => new::run(&name)?,
         Cli::Convert { name } => new::convert(&root, name.as_deref())?,
+        Cli::Dev => {
+            let code = dev::run(&root).await?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         Cli::Serve => {
             let code = serve::run(&root).await?;
             if code != 0 {

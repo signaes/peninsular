@@ -61,18 +61,34 @@ in tests.
 ## Run the development server
 
 ```sh
-peninsular serve
+peninsular dev
 ```
 
-`peninsular serve` is the development loop: it loads `Peninsular.toml`, applies
+`peninsular dev` is the development loop: it loads `Peninsular.toml`, applies
 pending migrations, builds the views in `app/views` (including `DESIGN.md` and
 static/component sources) into `app/views/dist`, starts the app with `cargo run`,
-and watches the views root, rebuilding `dist` when a template, component,
-stylesheet, or design file changes. A failed view build prints its diagnostics
-and exits non-zero instead of starting a broken app. Stop it with Ctrl-C.
+and keeps watching the views root in-process through `insular`'s build/watch
+library loop. A failed startup build prints its diagnostics and exits non-zero
+instead of starting a broken app; later failed rebuilds print their diagnostics
+and keep the app running. After every build outcome (success or failure)
+`peninsular dev` bumps the `app/views/dist/.reload` stamp, which the app's
+development reload endpoint watches so the browser reloads. Stop it with Ctrl-C;
+the watcher and the app process stop together.
 
 The default bind address is `127.0.0.1:3000`, and the URL is printed when the
 server starts. Edit `Peninsular.toml` to change it.
+
+## Run in production
+
+```sh
+peninsular serve
+```
+
+`peninsular serve` is the production entry: it loads `Peninsular.toml`, applies
+pending migrations, and runs the app from a release build (`cargo run --release`,
+or the already-built `target/release/<name>` binary when present). It does not
+build views, watch files, or enable live reload. The command exits with the
+application's status.
 
 ## Add a resource
 
@@ -113,7 +129,7 @@ Start the development server (it applies migrations, builds the views, and
 watches for changes):
 
 ```sh
-peninsular serve
+peninsular dev
 ```
 
 ## Next steps

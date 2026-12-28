@@ -123,23 +123,27 @@ marked with `data-peninsular-reload`:
 ```
 
 The script opens `GET /__peninsular/dev/events`, a `text/event-stream`
-response on the app router. The endpoint polls the build outputs that
-`insular build` rewrites — `dist/assets.json` and
-`dist/insular-tokens.css` — comparing each file's modification time and size
-every 250 ms inside the connection task. When either changes, the stream sends
-a `data: reload` event and the page reloads; `EventSource` reconnects on its
-own after the reload. The connection task records the fingerprint when the
-connection opens, so connecting to an existing build does not trigger an
-immediate reload. When `dist` is absent the stream stays open with keep-alive
-comments every 15 seconds and emits an event once the build appears.
+response on the app router. The endpoint polls the build outputs —
+`dist/assets.json`, `dist/insular-tokens.css`, and the `dist/.reload` stamp —
+comparing each file's modification time and size every 250 ms inside the
+connection task. When any of them changes, the stream sends a `data: reload`
+event and the page reloads; `EventSource` reconnects on its own after the
+reload. The connection task records the fingerprint when the connection opens,
+so connecting to an existing build does not trigger an immediate reload. When
+`dist` is absent the stream stays open with keep-alive comments every 15
+seconds and emits an event once the build appears.
 
-Watching the views tree and rebuilding stay `insular`'s job (`insular dev
---no-serve`); Peninsular only reacts to the files the build writes. Fragments
-and partials rendered with `render_component` or `Fragment::from_template`
-never include the script. Outside development (production or test
-environments) pages omit the script and the `/__peninsular/dev/events` route
-is not mounted, so it answers 404 through the asset fallback. In tests,
-`TestApp::new_in_with_env(root, env)` selects the environment explicitly.
+`peninsular dev` runs insular's build/watch loop in-process through the
+`insular::dev` library API (no child `insular` process). After every build
+outcome, success or failure, it increments `dist/.reload`, which is the reload
+signal for template-only rebuilds that leave `assets.json` and the tokens
+unchanged. `peninsular serve` is the production entry and never builds views,
+watches, or serves the reload endpoint. Fragments and partials rendered with
+`render_component` or `Fragment::from_template` never include the script.
+Outside development (production or test environments) pages omit the script
+and the `/__peninsular/dev/events` route is not mounted, so it answers 404
+through the asset fallback. In tests, `TestApp::new_in_with_env(root, env)`
+selects the environment explicitly.
 
 ## Rendering a page
 

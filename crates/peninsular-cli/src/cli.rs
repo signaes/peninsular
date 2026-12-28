@@ -18,7 +18,10 @@ pub(crate) enum Cli {
         name: Option<String>,
     },
 
-    /// Run the development server.
+    /// Run the development server: build views, watch, and live reload.
+    Dev,
+
+    /// Run the application in production from a release build.
     Serve,
 
     /// Run database migrations.
@@ -119,9 +122,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_serve() {
+    fn parses_dev_and_serve() {
+        let dev = Cli::try_parse_from(["peninsular", "dev"]).unwrap();
+        assert!(matches!(dev, Cli::Dev));
+
         let serve = Cli::try_parse_from(["peninsular", "serve"]).unwrap();
         assert!(matches!(serve, Cli::Serve));
+    }
+
+    #[test]
+    fn help_names_dev_and_serve() {
+        let help = Cli::try_parse_from(["peninsular", "--help"])
+            .unwrap_err()
+            .to_string();
+
+        assert!(help.contains("Run the development server"), "{help}");
+        assert!(help.contains("Run the application in production"), "{help}");
     }
 
     #[test]
