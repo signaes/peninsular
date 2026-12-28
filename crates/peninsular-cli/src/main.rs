@@ -11,6 +11,7 @@ mod jobs;
 mod migrate;
 mod new;
 mod seed;
+mod serve;
 mod test;
 
 use clap::Parser;
@@ -28,13 +29,10 @@ async fn main() -> anyhow::Result<()> {
         Cli::New { name } => new::run(&name)?,
         Cli::Convert { name } => new::convert(&root, name.as_deref())?,
         Cli::Serve => {
-            tracing::info!(
-                "M0 note: `peninsular serve` runs migrations only. Start the server with `cargo run`."
-            );
-            let config = peninsular::Config::load_from(&root)?;
-            let db = peninsular::Database::connect(&config.database_url).await?;
-            db.run_migrations(&root).await?;
-            tracing::info!("migrations applied; start the server with `cargo run`");
+            let code = serve::run(&root).await?;
+            if code != 0 {
+                std::process::exit(code);
+            }
         }
         Cli::Migrate => migrate::run().await?,
         Cli::Seed => {

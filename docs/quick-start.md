@@ -58,14 +58,21 @@ twice must leave the database in the same state (for example, skip records
 that already exist or use an upsert). `TestApp::run_seed` calls the same hook
 in tests.
 
-## Run the server
+## Run the development server
 
 ```sh
-cargo run
+peninsular serve
 ```
 
-The default bind address is `127.0.0.1:3000`. Edit `Peninsular.toml` to change
-it.
+`peninsular serve` is the development loop: it loads `Peninsular.toml`, applies
+pending migrations, builds the views in `app/views` (including `DESIGN.md` and
+static/component sources) into `app/views/dist`, starts the app with `cargo run`,
+and watches the views root, rebuilding `dist` when a template, component,
+stylesheet, or design file changes. A failed view build prints its diagnostics
+and exits non-zero instead of starting a broken app. Stop it with Ctrl-C.
+
+The default bind address is `127.0.0.1:3000`, and the URL is printed when the
+server starts. Edit `Peninsular.toml` to change it.
 
 ## Add a resource
 
@@ -102,10 +109,11 @@ async fn main() {
 }
 ```
 
-Run migrations and start the server:
+Start the development server (it applies migrations, builds the views, and
+watches for changes):
 
 ```sh
-cargo run
+peninsular serve
 ```
 
 ## Next steps

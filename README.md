@@ -49,8 +49,11 @@ Create a new app and start the dev server:
 ```sh
 peninsular new my_app
 cd my_app
-cargo run
+peninsular serve
 ```
+
+`peninsular serve` applies migrations, builds the views into `app/views/dist`,
+starts the app with `cargo run`, and rebuilds the views when files change.
 
 Open `http://127.0.0.1:3000` in your browser.
 
@@ -58,7 +61,7 @@ Open `http://127.0.0.1:3000` in your browser.
 
 - `peninsular new <name>` — scaffold a new application.
 - `peninsular convert [--name <name>]` — convert an existing insular site repository into a Peninsular application in place.
-- `peninsular serve` — run pending migrations and start the dev server.
+- `peninsular serve` — apply pending migrations, build the views, start the app, and rebuild the views on change.
 - `peninsular migrate` — apply pending migrations.
 - `peninsular seed` — apply pending migrations and run the app's seed hook (`src/seeds.rs`).
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
