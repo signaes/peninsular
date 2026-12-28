@@ -70,7 +70,7 @@ pub fn convert(root: &Path, name: Option<&str>) -> Result<()> {
 }
 
 fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<()> {
-    let files: [(&str, String); 17] = [
+    let files: [(&str, String); 19] = [
         ("Cargo.toml", cargo_toml(name)),
         ("Peninsular.toml", peninsular_toml(name)),
         ("src/main.rs", main_rs(name)),
@@ -80,6 +80,8 @@ fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<
         ("src/views.rs", views_rs().to_string()),
         ("src/jobs.rs", jobs_rs().to_string()),
         ("src/bin/jobs.rs", bin_jobs_rs(name)),
+        ("src/seeds.rs", seeds_rs().to_string()),
+        ("src/bin/seed.rs", bin_seed_rs(name)),
         ("app/views/insular.json", insular_json().to_string()),
         (
             "app/views/layouts/application.html",
@@ -184,6 +186,18 @@ mod tests {
         assert!(project.join("src/views.rs").exists());
         assert!(project.join("src/jobs.rs").exists());
         assert!(project.join("src/bin/jobs.rs").exists());
+        assert!(project.join("src/seeds.rs").exists());
+        assert!(project.join("src/bin/seed.rs").exists());
+
+        let seeds = fs::read_to_string(project.join("src/seeds.rs")).unwrap();
+        assert!(seeds.contains("pub async fn run"));
+        assert!(seeds.contains("SeedReport"));
+        assert!(seeds.contains("SeedError"));
+        let seed_bin = fs::read_to_string(project.join("src/bin/seed.rs")).unwrap();
+        assert!(seed_bin.contains("Config::load_from"));
+        assert!(seed_bin.contains("run_migrations"));
+        assert!(seed_bin.contains("seeds::run"));
+        assert!(seed_bin.contains("println!"));
         assert!(project.join("app/views/layouts/application.html").exists());
         assert!(project.join("migrations/sqlite/.gitkeep").exists());
         assert!(!project.join("migrations/postgres").exists());
@@ -211,6 +225,8 @@ mod tests {
         assert!(root.path().join("Cargo.toml").exists());
         assert!(root.path().join("Peninsular.toml").exists());
         assert!(root.path().join("src/main.rs").exists());
+        assert!(root.path().join("src/seeds.rs").exists());
+        assert!(root.path().join("src/bin/seed.rs").exists());
         assert!(root.path().join("app/views/pages/index.html").exists());
         assert_eq!(
             fs::read_to_string(root.path().join("dist/index.html")).unwrap(),
@@ -219,6 +235,30 @@ mod tests {
         let gitignore = fs::read_to_string(root.path().join(".gitignore")).unwrap();
         assert!(gitignore.starts_with("dist/\n"));
         assert!(gitignore.contains("/target\n"));
+    }
+
+    #[test]
+    fn convert_keeps_existing_seed_files() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("insular.json"), "{}").unwrap();
+        fs::create_dir_all(root.path().join("src/bin")).unwrap();
+        fs::write(root.path().join("src/seeds.rs"), "// custom seed hook\n").unwrap();
+        fs::write(
+            root.path().join("src/bin/seed.rs"),
+            "// custom seed binary\n",
+        )
+        .unwrap();
+
+        convert(root.path(), Some("arabe")).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(root.path().join("src/seeds.rs")).unwrap(),
+            "// custom seed hook\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.path().join("src/bin/seed.rs")).unwrap(),
+            "// custom seed binary\n"
+        );
     }
 
     #[test]

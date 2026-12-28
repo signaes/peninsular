@@ -10,6 +10,7 @@ mod generate;
 mod jobs;
 mod migrate;
 mod new;
+mod seed;
 mod test;
 
 use clap::Parser;
@@ -36,6 +37,12 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied; start the server with `cargo run`");
         }
         Cli::Migrate => migrate::run().await?,
+        Cli::Seed => {
+            let code = seed::run(&root)?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         Cli::Jobs => jobs::run(&root)?,
         Cli::Docs { topic, list } => docs::run(topic.as_deref(), list)?,
         Cli::Test {

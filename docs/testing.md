@@ -97,6 +97,13 @@ app.seed(|repo| Box::pin(async move {
 })).await.unwrap();
 ```
 
+`TestApp::run_seed` calls the application's own `seeds::run` hook — the same
+hook `peninsular seed` runs — against the test database:
+
+```rust
+app.run_seed(|db| Box::pin(my_app::seeds::run(db))).await.unwrap();
+```
+
 For unit tests that do not need a full `TestApp`, use `peninsular::test_database()`:
 
 ```rust

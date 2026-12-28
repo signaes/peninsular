@@ -76,6 +76,15 @@ default_per_page = 25
 
 Defaults to `25`. Values of `0` are rejected and fall back to `25`.
 
+## Seeding
+
+Seed data is application-owned: `src/seeds.rs` exposes
+`pub async fn run(db: &Database) -> Result<SeedReport, SeedError>` and is
+called by `peninsular seed` (through `src/bin/seed.rs`) after pending
+migrations are applied. Use typed models and repositories rather than raw SQL
+files, and keep the hook idempotent: running `peninsular seed` twice must leave
+the database in the same state.
+
 ## `default_locale`
 
 The default locale for translations loaded from `config/locales/`:

@@ -24,6 +24,9 @@ pub(crate) enum Cli {
     /// Run database migrations.
     Migrate,
 
+    /// Run the application's seed hook.
+    Seed,
+
     /// Read built-in documentation.
     Docs {
         /// Documentation topic to display.
@@ -107,6 +110,12 @@ mod tests {
 
         let convert = Cli::try_parse_from(["peninsular", "convert", "--name", "site"]).unwrap();
         assert!(matches!(convert, Cli::Convert { name: Some(name) } if name == "site"));
+    }
+
+    #[test]
+    fn parses_seed() {
+        let seed = Cli::try_parse_from(["peninsular", "seed"]).unwrap();
+        assert!(matches!(seed, Cli::Seed));
     }
 
     #[test]
