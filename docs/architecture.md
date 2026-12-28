@@ -2,7 +2,7 @@
 
 Peninsular is a small, opinionated web framework that sits on top of
 [Axum](https://github.com/tokio-rs/axum), [SQLx](https://github.com/launchbadge/sqlx),
-SQLite/Postgres, and the [`insular`](https://github.com/signaes/insular) HTML
+SQLite, and the [`insular`](https://github.com/signaes/insular) HTML
 component library. It is inspired by Ruby on Rails and Django: convention over
 configuration, a clear request lifecycle, and escape hatches everywhere.
 
@@ -12,7 +12,7 @@ The workspace contains three crates:
 
 - `crates/peninsular` — the framework library. Public modules:
   - `config` — load `Peninsular.toml`, environment overrides, `.env`.
-  - `db` — SQLx pool construction and dialect-specific migrations.
+  - `db` — SQLx pool construction and SQLite migrations.
   - `model` — the dialect-agnostic `Model` trait.
   - `repository` — the `Repository<T>` trait and the default SQLite
     `SqlxRepository<T>`.
@@ -48,8 +48,8 @@ Controllers never talk to the database or models directly. They depend on the
 The `Model` trait is metadata-only (`TABLE_NAME`, `PRIMARY_KEY`, `COLUMNS`,
 `NON_PK_COLUMNS`, `Id`, `id()`, `set_id()`). The `#[derive(CrudModel)]` macro
 also generates `SqlxModel`, which supplies SQLite-specific `FromRow` and binding
-helpers. This split keeps `Model` dialect-agnostic so a future Postgres
-repository can live alongside `SqlxRepository`.
+helpers. This split keeps `Model` dialect-agnostic so a future repository can
+live alongside `SqlxRepository`; Postgres is deferred.
 
 ## Design documents
 

@@ -212,11 +212,10 @@ Create a migration with the CLI:
 peninsular generate migration create_posts
 ```
 
-This scaffolds both `migrations/sqlite/NNN_create_posts.sql` and
-`migrations/postgres/NNN_create_posts.sql`. Edit both to match each dialect.
+This scaffolds `migrations/sqlite/NNN_create_posts.sql`. Edit it to match the
+model.
 
-SQLite migrations use `?1`, `?2` placeholders; Postgres migrations use `$1`,
-`$2`.
+SQLite migrations use `?1`, `?2` placeholders.
 
 Run pending migrations:
 

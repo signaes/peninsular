@@ -1,14 +1,14 @@
 # Peninsular Architecture
 
-Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue.
+Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue. 2026-12-28: package ready for a 0.1.0-alpha.1 pre-alpha publish; Postgres support was removed from the runtime on 2026-12-28 (commit 914455b) because only the SQLite path was tested and maintained, and the CLI/docs now scaffold SQLite only.
 
-Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite/Postgres, and the `insular` HTML component library.
+Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite, and the `insular` HTML component library.
 
 ## Goals
 
 - Let a solo developer spin up a server-rendered web app in minutes.
 - Favor convention over configuration (directory layout, naming, defaults).
-- Keep SQLite as the happy path while making a future Postgres migration possible.
+- Keep SQLite as the only runtime database; Postgres stays a future option behind the `Repository<T>` trait.
 - Expose Axum escape hatches everywhere so the framework never boxes you in.
 
 ## Non-goals
@@ -22,8 +22,8 @@ Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits 
 | # | Decision | Notes |
 |---|---|---|
 | 1 | Workspace with three crates in M0 | `peninsular` (lib), `peninsular-macros` (proc macros), `peninsular-cli` (binary). |
-| 2 | SQLite primary, Postgres migration path | SQLx compiled with both `sqlite` and `postgres` features. |
-| 3 | Dialect-specific migrations | `migrations/sqlite/` and `migrations/postgres/`; framework picks by URL scheme. |
+| 2 | SQLite primary, Postgres deferred | Diverged 2026-12-28 (commit 914455b): runtime is SQLite only, `db::Dialect` has only `Sqlite`, and SQLx is compiled without the `postgres` feature. Postgres remains a future `Repository<T>` implementation. |
+| 3 | SQLite migrations | Diverged 2026-12-28: migrations live under `migrations/sqlite/` and apply in version order; dialect selection is removed. |
 | 4 | Repository trait + `#[derive(CrudModel)]` | Explicit SQLx queries underneath; derive removes boilerplate. |
 | 5 | View root at `app/views/` | Subdirectories: `pages/`, `components/`, `layouts/`. |
 | 6 | Small CLI in M0 | `peninsular new`, `serve`, `migrate`, `generate`. |
@@ -52,9 +52,7 @@ my_app/
 ├── Cargo.toml
 ├── Peninsular.toml
 ├── migrations/
-│   ├── sqlite/
-│   │   └── 001_initial.sql
-│   └── postgres/
+│   └── sqlite/
 │       └── 001_initial.sql
 ├── app/
 │   ├── controllers/
@@ -108,10 +106,9 @@ Public modules:
 ## Database strategy
 
 - Use `sqlx::query!` / `query_as!` macros for compile-time checked SQL.
-- `DATABASE_URL` drives which driver loads:
+- `DATABASE_URL` must name a SQLite database:
   - `sqlite:./db/development.db` → SQLite with WAL, normal sync, 64MB cache.
-  - `postgres://...` → Postgres.
-- Migrations live under `migrations/<dialect>/NNN_name.sql`. The migration runner scans the folder matching the connection URL scheme and applies pending files in order.
+- Migrations live under `migrations/sqlite/NNN_name.sql`. The migration runner applies pending files in version order inside a transaction.
 - In development, `peninsular serve` runs migrations automatically unless `auto_migrate = false` in `Peninsular.toml`.
 - IDs are newtypes: e.g. `struct UserId(i64);`. The framework provides a `Id<T>` newtype to reduce repetition.
 
@@ -184,9 +181,10 @@ Environment-specific overrides from `config/development.toml`, `config/productio
 Workspace dependencies:
 
 - `axum` 0.8
-- `sqlx` with `runtime-tokio`, `sqlite`, `postgres`
+- `sqlx` with `runtime-tokio`, `sqlite`
 - `tokio`
-- `insular` (local path)
+- `insular` 0.6.0-alpha.3 (crates.io)
+- `mrk` 0.11.1 (crates.io)
 - `serde`, `serde_json`
 - `tracing`
 - `thiserror`
@@ -205,7 +203,7 @@ Implemented:
 
 - Workspace with three crates.
 - `config` — `Peninsular.toml`, env overrides, `.env`.
-- `db` — SQLite/Postgres pool, dialect-specific migration runner.
+- `db` — SQLite pool, migration runner.
 - `model` — `Model` trait + `#[derive(CrudModel)]` (SQLite-only in M0).
 - `controller` — `Controller` trait with RESTful routes.
 - `view` — `insular::ViewEngine` wrapper.
@@ -330,6 +328,7 @@ Rails encodes decades of edge cases that Peninsular has not reached yet:
 - Admin interface scaffolding.
 - WebSockets / server-sent events.
 - Full-text search and advanced query scopes.
+- Postgres support behind `Repository<T>`.
 
 ## Background job architecture
 

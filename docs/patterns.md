@@ -12,7 +12,7 @@ This creates:
 
 - `src/models/post.rs` and updates `src/models.rs`.
 - `src/controllers/posts.rs` and updates `src/controllers.rs`.
-- `migrations/sqlite/NNN_create_posts.sql` and `migrations/postgres/NNN_create_posts.sql`.
+- `migrations/sqlite/NNN_create_posts.sql`.
 
 Edit the migration, then run:
 
@@ -30,17 +30,6 @@ CREATE TABLE posts (
     title TEXT NOT NULL,
     body TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-Postgres (`migrations/postgres/NNN_create_posts.sql`):
-
-```sql
-CREATE TABLE posts (
-    id SERIAL PRIMARY KEY,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
 

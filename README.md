@@ -1,7 +1,7 @@
 # peninsular
 
 A personal, Rails/Django-inspired web framework for Rust. Built on Axum, SQLx,
-SQLite/Postgres, and the [`insular`](https://github.com/signaes/insular) HTML
+SQLite, and the [`insular`](https://github.com/signaes/insular) HTML
 component library.
 
 Peninsular is intentionally small and opinionated: it wants a solo developer to
@@ -9,6 +9,8 @@ spin up a server-rendered web app in minutes, with conventions that feel
 familiar from larger frameworks while staying close to Axum escape hatches.
 
 ## Status
+
+Pre-alpha (`0.1.0-alpha.1`): the API changes between releases; expect breakage.
 
 - **M0** — workspace, config, database connection, migrations, `Model` +
   `#[derive(CrudModel)]`, `Controller` routing, views, sessions, CSRF, auth
@@ -36,10 +38,10 @@ For architecture decisions, deep-dives, and worked examples, see the
 
 ## Quick start
 
-Install the CLI from this repository:
+Install the CLI from crates.io:
 
 ```sh
-cargo install --path crates/peninsular-cli
+cargo install peninsular-cli --version 0.1.0-alpha.1
 ```
 
 Create a new app and start the dev server:
@@ -64,8 +66,7 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular generate controller <name>` — scaffold a controller module.
 - `peninsular generate job <name>` — scaffold a background job.
 - `peninsular generate model <name>` — scaffold a model module.
-- `peninsular generate migration <name>` — scaffold SQLite and Postgres migration
-  files.
+- `peninsular generate migration <name>` — scaffold a SQLite migration file.
 - `peninsular generate scaffold <name>` — generate a model, controller,
   migrations, and views for a resource.
 
@@ -78,9 +79,7 @@ my_app/
 ├── Cargo.toml
 ├── Peninsular.toml
 ├── migrations/
-│   ├── sqlite/
-│   │   └── 001_initial.sql
-│   └── postgres/
+│   └── sqlite/
 │       └── 001_initial.sql
 ├── app/
 │   ├── controllers/
@@ -284,13 +283,13 @@ documentation](https://github.com/signaes/insular).
 
 ## Database strategy
 
-The database URL drives the driver:
+Runtime database support is SQLite only:
 
 - `sqlite:./db/development.db` — SQLite with WAL, normal sync, and 64MB cache.
-- `postgres://...` — PostgreSQL.
 
-Migrations live under `migrations/<dialect>/NNN_name.sql`. The runner picks the
-dialect folder matching the connection URL and applies pending files in order.
+Migrations live under `migrations/sqlite/NNN_name.sql` and apply in version
+order inside a transaction. Postgres support is deferred; the `Repository<T>`
+trait keeps the door open for a future implementation.
 
 In development, migrations run automatically on boot unless `auto_migrate = false`.
 

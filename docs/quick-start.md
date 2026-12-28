@@ -3,7 +3,7 @@
 ## Install the CLI
 
 ```sh
-cargo install --path crates/peninsular-cli
+cargo install peninsular-cli --version 0.1.0-alpha.1
 ```
 
 ## Create an app
@@ -56,7 +56,7 @@ This creates:
 
 - `app/models/post.rs` with a `Post` model.
 - `app/controllers/posts.rs` with a `PostsController`.
-- `migrations/sqlite/002_create_posts.sql` and a Postgres counterpart.
+- `migrations/sqlite/002_create_posts.sql`.
 - Views under `app/views/posts/`.
 
 Mount the controller in `src/main.rs`:
