@@ -17,7 +17,7 @@ mod render;
 mod runtime_tests;
 mod tokens;
 
-use assets::AssetManifest;
+pub(crate) use assets::AssetManifest;
 
 /// A loaded view engine that renders `insular` pages and components.
 #[derive(Debug, Clone)]
@@ -107,7 +107,7 @@ impl View {
     }
 
     /// Return the runtime asset manifest loaded from `dist/assets.json`.
-    pub(super) fn manifest(&self) -> &AssetManifest {
+    pub(crate) fn manifest(&self) -> &AssetManifest {
         &self.manifest
     }
 }

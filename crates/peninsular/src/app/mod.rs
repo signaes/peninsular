@@ -1,6 +1,7 @@
 //! Application builder and shared state.
 
 mod application;
+mod assets;
 mod context;
 mod method_override;
 mod state;

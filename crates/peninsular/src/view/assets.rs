@@ -59,6 +59,26 @@ impl AssetManifest {
     pub fn tokens_url(&self) -> Option<&str> {
         self.tokens.as_deref()
     }
+
+    /// Resolve an HTTP request path to the built file's path relative to
+    /// `<views root>/dist`.
+    ///
+    /// Accepts the logical tokens URL, its built URL, `/static/<name>` logical
+    /// names from the manifest, and `/static/<built>` paths. Returns `None` for
+    /// paths outside the served asset namespace.
+    pub(crate) fn resolve_request_path(&self, request_path: &str) -> Option<String> {
+        if let Some(tokens) = self.tokens.as_deref()
+            && (request_path == TOKENS_LOGICAL || request_path == tokens)
+        {
+            return Some(tokens.trim_start_matches('/').to_string());
+        }
+
+        let name = request_path.strip_prefix("/static/")?;
+        let built = self.resolve_static(name);
+        let relative = built.strip_prefix("/static/")?;
+
+        Some(format!("static/{relative}"))
+    }
 }
 
 fn read_manifest(path: &Path) -> Result<BTreeMap<String, String>, ViewError> {

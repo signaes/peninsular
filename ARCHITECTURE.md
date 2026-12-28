@@ -131,10 +131,15 @@ Public modules:
   - Cache the AST for static-ish pages and stringify per request only when needed.
 - Layout wrapping uses an insular template with a `<slot>` for v0.1. Framework-level AST layout injection is a future optimization.
 - `IntoResponse` for Axum lives in `peninsular::axum` and is gated by the `axum` feature.
+- Built view assets mounted automatically (2026-12-28, card main-0039):
+  `Application` installs a router fallback serving `<views root>/dist/static/*`
+  at `/static/*`, `<views root>/dist/insular-tokens.css` at
+  `/insular-tokens.css`, and the logical names in `dist/assets.json` mapped to
+  their built files; app routes always win over the fallback and missing `dist`
+  or manifest answers 404 per request. `TestApp` inherits the mount.
 - Asset routes mounted automatically:
   - `/islands/*` — island JS/CSS and generated `.view.js`.
   - `/salt/{hash}` — tree-shaken Salt bundles.
-  - `/static/*` — files from `public/`.
 - In dev, templates are read from disk on each request. In release, the engine may cache parsed templates.
 
 ## Controller and routing strategy

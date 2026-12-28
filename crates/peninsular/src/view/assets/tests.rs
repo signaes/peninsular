@@ -112,3 +112,51 @@ fn unreadable_manifest_reports_error() {
 
     assert!(matches!(err, ViewError::Manifest { .. }));
 }
+
+#[test]
+fn resolve_request_path_maps_logical_built_and_tokens_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    write_manifest(
+        dir.path(),
+        r#"{
+            "/static/style.css": "/static/style.a0182bec.css",
+            "/insular-tokens.css": "/insular-tokens.deadbeef.css"
+        }"#,
+    );
+
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_request_path("/static/style.css"),
+        Some("static/style.a0182bec.css".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/static/style.a0182bec.css"),
+        Some("static/style.a0182bec.css".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/static/missing.css"),
+        Some("static/missing.css".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/insular-tokens.css"),
+        Some("insular-tokens.deadbeef.css".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/insular-tokens.deadbeef.css"),
+        Some("insular-tokens.deadbeef.css".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/other"), None);
+}
+
+#[test]
+fn resolve_request_path_without_manifest_keeps_logical_static_paths_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_request_path("/static/style.css"),
+        Some("static/style.css".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/insular-tokens.css"), None);
+}
