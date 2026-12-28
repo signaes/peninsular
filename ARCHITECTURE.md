@@ -101,6 +101,7 @@ Public modules:
 - `peninsular new <name>` — scaffold a new app.
 - `peninsular serve` — run with dev defaults and hot reload of templates.
 - `peninsular migrate` — run pending migrations.
+- `peninsular seed` — run the application-owned seed binary (`cargo run --bin seed`), which loads config, applies pending migrations, calls `seeds::run`, prints the report, and propagates its exit code.
 - `peninsular generate <scaffold|controller|model|migration>` — code generators.
 
 ## Database strategy

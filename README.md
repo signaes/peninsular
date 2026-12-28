@@ -60,6 +60,7 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular convert [--name <name>]` — convert an existing insular site repository into a Peninsular application in place.
 - `peninsular serve` — run pending migrations and start the dev server.
 - `peninsular migrate` — apply pending migrations.
+- `peninsular seed` — apply pending migrations and run the app's seed hook (`src/seeds.rs`).
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
 - `peninsular docs [topic]` — read built-in documentation.
 - `peninsular jobs` — run the background job worker.
@@ -90,7 +91,10 @@ my_app/
 │       └── layouts/
 ├── src/
 │   ├── main.rs
-│   └── lib.rs
+│   ├── lib.rs
+│   ├── seeds.rs
+│   └── bin/
+│       └── seed.rs
 ├── public/
 └── tests/
 ```

@@ -31,9 +31,32 @@ my_app/
 │       └── layouts/
 ├── src/
 │   ├── main.rs
-│   └── lib.rs
+│   ├── lib.rs
+│   ├── seeds.rs
+│   └── bin/
+│       └── seed.rs
 └── public/
 ```
+
+## Migrate and seed
+
+Apply pending migrations and populate the development database:
+
+```sh
+peninsular migrate
+peninsular seed
+```
+
+`peninsular seed` runs the app-owned hook in `src/seeds.rs` through the
+`src/bin/seed.rs` binary: it loads `Peninsular.toml`, applies pending
+migrations, calls `seeds::run(&db)`, prints the returned `SeedReport`, and
+exits non-zero if the hook returns an error.
+
+The application owns the data: write seeds with typed models and repositories,
+not raw SQL files. The hook must be idempotent — running `peninsular seed`
+twice must leave the database in the same state (for example, skip records
+that already exist or use an upsert). `TestApp::run_seed` calls the same hook
+in tests.
 
 ## Run the server
 

@@ -138,6 +138,21 @@ impl TestApp {
         f(&mut repo).await
     }
 
+    /// Run an application-owned seed hook against the test database.
+    ///
+    /// This is the same `seeds::run` hook that `peninsular seed` runs through
+    /// `src/bin/seed.rs`, so tests exercise the application's real seed path:
+    ///
+    /// ```ignore
+    /// app.run_seed(|db| Box::pin(my_app::seeds::run(db))).await.unwrap();
+    /// ```
+    pub async fn run_seed<'db, F, R, E>(&'db self, seed: F) -> Result<R, E>
+    where
+        F: FnOnce(&'db Database) -> crate::repository::BoxFuture<'db, Result<R, E>>,
+    {
+        seed(&self.db).await
+    }
+
     /// Send a `GET` request and return a typed test response.
     pub async fn get(&self, path: &str) -> Result<TestResponse, Error> {
         let request = Request::builder()
@@ -375,6 +390,28 @@ mod tests {
         let file = file_root.path().join("not_a_dir");
         std::fs::write(&file, "x").unwrap();
         assert!(TestApp::new_in(&file).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_app_runs_application_seed_hook() {
+        let root = tempfile::tempdir().unwrap();
+        let app = TestApp::new_in(root.path()).await.unwrap();
+
+        let report = app
+            .run_seed(|db| {
+                Box::pin(async move {
+                    let Database::Sqlite(pool) = db;
+                    sqlx::query("CREATE TABLE seed_items (id INTEGER PRIMARY KEY)")
+                        .execute(pool)
+                        .await
+                        .unwrap();
+                    Ok::<usize, DbError>(1)
+                })
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(report, 1);
     }
 
     #[tokio::test]
