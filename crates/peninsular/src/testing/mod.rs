@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use crate::Error;
 use crate::app::Application;
-use crate::config::Config;
+use crate::config::{Config, Environment};
 use crate::controller::Controller;
 use crate::csrf::Csrf;
 use crate::db::{Database, DbError};
@@ -42,12 +42,30 @@ impl TestApp {
     /// `app/views` directory. The database URL is replaced with a SQLite file
     /// under the project root so tests do not touch the configured database.
     pub async fn new_in(root: impl AsRef<Path>) -> Result<Self, Error> {
+        Self::build(root, None).await
+    }
+
+    /// Create a test app in an explicit environment.
+    ///
+    /// Overrides the environment loaded from configuration or `PENINSULAR_ENV`,
+    /// so tests can request either development or production behaviour without
+    /// touching process environment variables.
+    pub async fn new_in_with_env(root: impl AsRef<Path>, env: Environment) -> Result<Self, Error> {
+        Self::build(root, Some(env)).await
+    }
+
+    async fn build(root: impl AsRef<Path>, env: Option<Environment>) -> Result<Self, Error> {
         let project_root = root.as_ref().to_path_buf();
 
         std::fs::create_dir_all(project_root.join("app/views"))
             .map_err(|err| Error::Internal(format!("failed to create views directory: {err}")))?;
 
         let mut config = Config::load_from(&project_root)?;
+
+        if let Some(env) = env {
+            config.env = env;
+        }
+
         let database_id = uuid::Uuid::new_v4();
         config.database_url =
             format!("sqlite:file:peninsular_test_{database_id}?mode=memory&cache=shared");

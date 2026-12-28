@@ -58,6 +58,7 @@ impl Page {
         let props = super::serialize_props(props)?;
         let nodes = super::render::render_page(view, name, &props, None, context)?;
         let nodes = super::tokens::inject_tokens_link(nodes, view.manifest().tokens_url());
+        let nodes = super::reload::inject_reload_script(nodes, view.live_reload_enabled());
 
         Ok(Self {
             nodes,

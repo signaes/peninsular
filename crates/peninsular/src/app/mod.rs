@@ -3,6 +3,7 @@
 mod application;
 mod assets;
 mod context;
+mod dev_reload;
 mod method_override;
 mod state;
 
