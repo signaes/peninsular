@@ -14,52 +14,52 @@ const TOPICS: &[Topic] = &[
     Topic {
         name: "index",
         title: "Documentation index",
-        source: include_str!("../../../docs/README.md"),
+        source: include_str!("../docs/README.md"),
     },
     Topic {
         name: "architecture",
         title: "Architecture overview",
-        source: include_str!("../../../docs/architecture.md"),
+        source: include_str!("../docs/architecture.md"),
     },
     Topic {
         name: "quick-start",
         title: "Quick start",
-        source: include_str!("../../../docs/quick-start.md"),
+        source: include_str!("../docs/quick-start.md"),
     },
     Topic {
         name: "models",
         title: "Models and repositories",
-        source: include_str!("../../../docs/models-and-repositories.md"),
+        source: include_str!("../docs/models-and-repositories.md"),
     },
     Topic {
         name: "controllers",
         title: "Controllers",
-        source: include_str!("../../../docs/controllers.md"),
+        source: include_str!("../docs/controllers.md"),
     },
     Topic {
         name: "views",
         title: "Views",
-        source: include_str!("../../../docs/views.md"),
+        source: include_str!("../docs/views.md"),
     },
     Topic {
         name: "testing",
         title: "Testing",
-        source: include_str!("../../../docs/testing.md"),
+        source: include_str!("../docs/testing.md"),
     },
     Topic {
         name: "patterns",
         title: "Common patterns",
-        source: include_str!("../../../docs/patterns.md"),
+        source: include_str!("../docs/patterns.md"),
     },
     Topic {
         name: "configuration",
         title: "Configuration",
-        source: include_str!("../../../docs/configuration.md"),
+        source: include_str!("../docs/configuration.md"),
     },
     Topic {
         name: "jobs",
         title: "Background jobs",
-        source: include_str!("../../../docs/jobs.md"),
+        source: include_str!("../docs/jobs.md"),
     },
 ];
 
