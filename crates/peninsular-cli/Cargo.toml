@@ -7,6 +7,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "CLI for the peninsular web framework"
+readme = "../../README.md"
+keywords = ["cli", "web", "framework"]
+categories = ["web-programming", "command-line-utilities"]
 
 [[bin]]
 name = "peninsular"

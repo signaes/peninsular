@@ -7,6 +7,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Personal Rails/Django-inspired web framework for Rust"
+readme = "../../README.md"
+keywords = ["web", "framework", "axum", "sqlx", "sqlite"]
+categories = ["web-programming::http-server", "web-programming"]
 
 [dependencies]
 peninsular-macros = { workspace = true }

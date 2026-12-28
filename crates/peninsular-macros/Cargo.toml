@@ -7,6 +7,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Proc macros for the peninsular web framework"
+readme = "../../README.md"
+keywords = ["macros", "web", "framework"]
+categories = ["web-programming"]
 
 [lib]
 proc-macro = true
