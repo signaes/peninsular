@@ -148,6 +148,18 @@ Public modules:
 - Asset routes mounted automatically:
   - `/islands/*` — island JS/CSS and generated `.view.js`.
   - `/salt/{hash}` — tree-shaken Salt bundles.
+- Development live reload (2026-12-28, card main-0044): in the development
+  environment, full pages inject a `<script data-peninsular-reload>` before
+  `</body>` that opens `GET /__peninsular/dev/events` and calls
+  `location.reload()` on the event. The route streams `text/event-stream`
+  (via `axum::response::sse` with a `tokio_stream::wrappers::ReceiverStream`)
+  and polls the mtime/size of `dist/assets.json` and
+  `dist/insular-tokens.css` every 250 ms; a pure `assets_changed` comparison
+  decides when to send `data: reload`. Missing `dist` keeps the stream open
+  with keep-alives and emits when the build appears. The build watcher stays
+  in `insular dev --no-serve`; Peninsular never watches the views tree.
+  Fragments/partials never carry the script, and non-development environments
+  omit both the script and the route.
 - In dev, templates are read from disk on each request. In release, the engine may cache parsed templates.
 
 ## Controller and routing strategy
@@ -204,6 +216,7 @@ Workspace dependencies:
 - `axum` 0.8
 - `sqlx` with `runtime-tokio`, `sqlite`
 - `tokio`
+- `tokio-stream` 0.1 (already in the dependency graph through `sqlx`; used for the development SSE receiver stream)
 - `insular` 0.6.0-alpha.3 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
 - `mrk` 0.11.1 (crates.io)
 - `serde`, `serde_json`

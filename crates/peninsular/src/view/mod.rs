@@ -13,11 +13,13 @@ mod axum;
 mod functions;
 mod page;
 mod props;
+pub(crate) mod reload;
 mod render;
 #[cfg(test)]
 mod runtime_tests;
 mod tokens;
 
+use crate::config::Environment;
 pub(crate) use assets::AssetManifest;
 use render::RenderContext;
 
@@ -27,6 +29,7 @@ pub struct View {
     engine: ViewEngine,
     root: PathBuf,
     manifest: AssetManifest,
+    environment: Environment,
 }
 
 /// Errors that can occur while rendering views.
@@ -81,7 +84,19 @@ impl View {
             engine,
             root,
             manifest,
+            environment: Environment::Production,
         })
+    }
+
+    /// Bind this view to an application environment.
+    pub(crate) fn with_environment(mut self, environment: Environment) -> Self {
+        self.environment = environment;
+        self
+    }
+
+    /// Whether full pages should inject the development reload script.
+    pub(crate) fn live_reload_enabled(&self) -> bool {
+        self.environment == Environment::Development
     }
 
     /// Render a page by name through the default layout.
