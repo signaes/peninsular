@@ -146,9 +146,19 @@ Public modules:
   `/insular-tokens.css`, and the logical names in `dist/assets.json` mapped to
   their built files; app routes always win over the fallback and missing `dist`
   or manifest answers 404 per request. `TestApp` inherits the mount.
+- Runtime salt bundles (2026-12-28, card main-0045): after rendering a full
+  page, Peninsular collects salt usage from the rendered node tree with
+  `insular::view_engine::metadata_from_nodes`, generates the tree-shaken bundle
+  through `insular::salt_assets`, writes `salt-<hash>.js` under
+  `<views root>/dist/`, and injects `<script type="module"
+  src="/salt-<hash>.js">` before `</body>` when usage is non-empty; empty usage
+  injects nothing and writes no file. Bridge links/forms and `:bridge-stream`
+  usage flow through insular's scanner into the bundle. Fragments never get the
+  script. The asset fallback serves top-level `/salt-<hex>.js` files from
+  `dist` as `text/javascript` without listing them in `assets.json`.
 - Asset routes mounted automatically:
   - `/islands/*` — island JS/CSS and generated `.view.js`.
-  - `/salt/{hash}` — tree-shaken Salt bundles.
+  - `/salt-<hash>.js` — tree-shaken Salt bundles served from `dist`.
 - Development live reload (2026-12-28, card main-0044): in the development
   environment, full pages inject a `<script data-peninsular-reload>` before
   `</body>` that opens `GET /__peninsular/dev/events` and calls

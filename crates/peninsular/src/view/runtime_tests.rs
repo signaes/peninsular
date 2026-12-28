@@ -529,3 +529,185 @@ async fn rendered_csrf_field_posts_and_passes_csrf_form() {
         .unwrap();
     submitted.assert_ok().assert_contains("saved Hello");
 }
+
+const SALT_PAGE: &str =
+    r#"<button @click="toggle('.menu', 'open')">Toggle</button><div class="menu"></div>"#;
+
+fn salt_script_src(html: &str) -> Option<String> {
+    let marker = r#"<script type="module" src=""#;
+    let start = html.find(marker)? + marker.len();
+    let end = html[start..].find('"')?;
+
+    Some(html[start..start + end].to_string())
+}
+
+fn write_salt_page(root: &std::path::Path, name: &str, template: &str) {
+    std::fs::write(root.join("pages").join(format!("{name}.html")), template).unwrap();
+}
+
+#[test]
+fn runtime_page_injects_salt_script_and_writes_bundle_for_actual_usage() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(&root, "salt", SALT_PAGE);
+    let view = View::load(&root).unwrap();
+
+    let html = render_page_html(&view, "salt", serde_json::json!({}));
+    let src = salt_script_src(&html).expect("salt script tag");
+    assert!(src.starts_with("/salt-"), "{src}");
+    assert!(src.ends_with(".js"), "{src}");
+
+    let tag = format!(r#"<script type="module" src="{src}"></script>"#);
+    let tag_at = html.find(&tag).expect("salt script tag in html");
+    let body_end = html.find("</body>").unwrap();
+    assert!(tag_at < body_end, "{html}");
+
+    let name = src.trim_start_matches('/');
+    let bundle = std::fs::read_to_string(root.join("dist").join(name)).unwrap();
+    assert!(bundle.contains("function toggle"), "{bundle}");
+    assert!(bundle.contains("classList.toggle"), "{bundle}");
+    assert!(bundle.contains("\"toggle\": toggle"), "{bundle}");
+}
+
+#[test]
+fn runtime_page_without_salt_writes_no_bundle_and_injects_no_script() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    let view = View::load(&root).unwrap();
+
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+
+    assert!(!html.contains("salt-"), "{html}");
+    assert!(!root.join("dist").exists());
+}
+
+#[test]
+fn runtime_salt_usage_follows_the_rendered_nodes() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(
+        &root,
+        "conditional",
+        r#"<button @click="toggle('.menu', 'open')" :if="enabled">Toggle</button>"#,
+    );
+    let view = View::load(&root).unwrap();
+
+    let hidden = render_page_html(&view, "conditional", serde_json::json!({"enabled": false}));
+    assert!(!hidden.contains("salt-"), "{hidden}");
+    assert!(!root.join("dist").exists());
+
+    let shown = render_page_html(&view, "conditional", serde_json::json!({"enabled": true}));
+    let src = salt_script_src(&shown).expect("salt script tag");
+    assert!(
+        root.join("dist")
+            .join(src.trim_start_matches('/'))
+            .is_file()
+    );
+}
+
+#[test]
+fn runtime_page_bridge_links_and_stream_include_bridge_runtimes() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(&root, "bridge", r#"<a href="/about" :bridge>About</a>"#);
+    write_salt_page(&root, "stream", r#"<div :bridge-stream="/events"></div>"#);
+    let view = View::load(&root).unwrap();
+
+    let bridge_html = render_page_html(&view, "bridge", serde_json::json!({}));
+    let bridge_src = salt_script_src(&bridge_html).expect("bridge salt script tag");
+    let bridge_name = bridge_src.trim_start_matches('/');
+    let bridge_bundle = std::fs::read_to_string(root.join("dist").join(bridge_name)).unwrap();
+    assert!(
+        bridge_bundle.contains("mountBridgeLinks"),
+        "{bridge_bundle}"
+    );
+    assert!(
+        bridge_bundle.contains("X-Insular-Bridge"),
+        "{bridge_bundle}"
+    );
+    assert!(
+        bridge_bundle.contains("data-insular-bridge-link"),
+        "{bridge_bundle}"
+    );
+
+    let stream_html = render_page_html(&view, "stream", serde_json::json!({}));
+    let stream_src = salt_script_src(&stream_html).expect("stream salt script tag");
+    let stream_name = stream_src.trim_start_matches('/');
+    let stream_bundle = std::fs::read_to_string(root.join("dist").join(stream_name)).unwrap();
+    assert!(
+        stream_bundle.contains("mountBridgeStreams"),
+        "{stream_bundle}"
+    );
+    assert!(
+        stream_bundle.contains("data-insular-bridge-stream"),
+        "{stream_bundle}"
+    );
+}
+
+#[test]
+fn runtime_fragments_never_get_salt_script() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(&root, "salt", SALT_PAGE);
+    std::fs::write(root.join("components/toggle.html"), SALT_PAGE).unwrap();
+    let view = View::load(&root).unwrap();
+
+    let fragment = view
+        .render_component("toggle", serde_json::json!({}))
+        .unwrap();
+    let fragment_html = insular::render_nodes(&fragment.nodes);
+    assert!(
+        fragment_html.contains("data-insular-salt-click"),
+        "{fragment_html}"
+    );
+    assert!(!fragment_html.contains("<script"), "{fragment_html}");
+    assert!(!root.join("dist").exists());
+
+    let raw = Fragment::from_template(&view, "salt", serde_json::json!({})).unwrap();
+    let raw_html = insular::render_nodes(&raw.nodes);
+    assert!(!raw_html.contains("<script"), "{raw_html}");
+    assert!(!root.join("dist").exists());
+}
+
+#[tokio::test]
+async fn page_or_fragment_fragment_branch_never_gets_salt_script() {
+    use ::axum::response::IntoResponse;
+
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(&root, "salt", SALT_PAGE);
+    std::fs::write(root.join("components/toggle.html"), SALT_PAGE).unwrap();
+    let view = View::load(&root).unwrap();
+
+    let fragment = view
+        .render_component("toggle", serde_json::json!({}))
+        .unwrap();
+    let variant: PageOrFragment = fragment.into();
+    let response = variant.into_response();
+    let body = ::axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = String::from_utf8_lossy(&body);
+
+    assert!(!html.contains("<script"), "{html}");
+    assert!(!root.join("dist").exists());
+}
+
+#[test]
+fn development_reload_and_salt_scripts_coexist() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_salt_page(&root, "salt", SALT_PAGE);
+    let view = View::load(&root)
+        .unwrap()
+        .with_environment(crate::config::Environment::Development);
+
+    let html = render_page_html(&view, "salt", serde_json::json!({}));
+    let salt_src = salt_script_src(&html).expect("salt script tag");
+    let body_end = html.find("</body>").unwrap();
+    let reload_at = html.find("data-peninsular-reload").unwrap();
+    let salt_at = html.find(&format!(r#"src="{salt_src}""#)).unwrap();
+
+    assert!(reload_at < body_end, "{html}");
+    assert!(salt_at < body_end, "{html}");
+}

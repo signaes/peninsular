@@ -160,3 +160,30 @@ fn resolve_request_path_without_manifest_keeps_logical_static_paths_only() {
     );
     assert_eq!(manifest.resolve_request_path("/insular-tokens.css"), None);
 }
+
+#[test]
+fn resolve_request_path_serves_top_level_salt_bundles_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_request_path("/salt-0123456789abcdef.js"),
+        Some("salt-0123456789abcdef.js".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/salt-abc.js"),
+        Some("salt-abc.js".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/salt-.js"), None);
+    assert_eq!(manifest.resolve_request_path("/salt-nothex.js"), None);
+    assert_eq!(manifest.resolve_request_path("/salt-abc.css"), None);
+    assert_eq!(manifest.resolve_request_path("/salt-abc.js/extra"), None);
+    assert_eq!(
+        manifest.resolve_request_path("/salt-abc.js/../secret"),
+        None
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/static/salt-abc.js"),
+        Some("static/salt-abc.js".to_string())
+    );
+}

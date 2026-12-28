@@ -97,6 +97,9 @@ fallback, so the framework serves them without any application route and
 - `/insular-tokens.css` is served from `<views root>/dist/insular-tokens.css`
   (or from the built tokens URL the manifest lists, which also resolves
   directly).
+- `/salt-<hash>.js` is served from `<views root>/dist/salt-<hash>.js` as
+  `text/javascript`. Salt bundles are generated at render time and are not
+  listed in `dist/assets.json`.
 
 In development the fallback uses the refreshed manifest on each request; in
 production it uses the manifest loaded at startup.
@@ -122,6 +125,39 @@ or `DESIGN.md`), it writes `dist/insular-tokens.css`. Runtime full pages inject
 `dist/insular-tokens.css` exists next to the manifest. If the page already
 links that stylesheet, the link is not duplicated. Fragments rendered with
 `render_component` or `Fragment::from_template` do not inject the link.
+
+## Salt runtime bundle
+
+Full pages rendered at runtime ship the tree-shaken salt client bundle that
+powers `@click`/`@keydown` bindings and `:bridge` / `:bridge-stream`
+attributes. After rendering a page, Peninsular reads the salt usage from the
+page's actual rendered nodes through insular's public render-metadata API
+(`insular::view_engine::metadata_from_nodes`), generates the bundle through
+insular's salt bundle API, names it deterministically as `salt-<hash>.js`, and
+writes it under `<views root>/dist/`:
+
+```html
+<script type="module" src="/salt-<hash>.js"></script>
+```
+
+The script tag is appended before `</body>`. Pages whose rendered nodes have no
+salt usage get no script tag and write no bundle. Because usage comes from the
+rendered nodes, a conditional binding such as `:if="enabled"` only contributes
+to the bundle when it actually renders, so the runtime bundle can differ from
+any bundle a static `insular build` wrote for the same template.
+
+A page with bridge links or forms (`:bridge`) gets a bundle that includes the
+bridge-links runtime, so clicks and submissions send the
+`X-Insular-Bridge: 1` request and swap the target; a page with
+`:bridge-stream` gets the stream runtime. The development live-reload script
+and the salt script coexist on the same page.
+
+Fragments rendered with `render_component`, `Fragment::from_template`, or the
+fragment branch of `PageOrFragment` never get the salt script tag and never
+write a bundle. The asset fallback serves `/salt-<hash>.js` from
+`<views root>/dist/` as `text/javascript`; an unknown bundle name answers 404,
+and a missing `dist` directory does not panic (a full page with salt usage
+creates `dist` when it writes the bundle).
 
 ## Development live reload
 

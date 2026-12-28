@@ -340,3 +340,90 @@ fn dist_file_path_rejects_traversal_and_empty_paths() {
     assert_eq!(dist_file_path(root, "static/../secret"), None);
     assert_eq!(dist_file_path(root, "/etc/passwd"), None);
 }
+
+const SALT_PAGE: &str =
+    r#"<button @click="toggle('.menu', 'open')">Toggle</button><div class="menu"></div>"#;
+
+async fn salt_home(State(state): State<AppState>) -> Response {
+    state
+        .view
+        .render_page("salt", serde_json::json!({}))
+        .unwrap()
+        .into_response()
+}
+
+fn salt_script_src(html: &str) -> String {
+    let marker = r#"<script type="module" src=""#;
+    let start = html.find(marker).expect("salt script tag") + marker.len();
+    let end = html[start..].find('"').expect("salt script src end");
+
+    html[start..start + end].to_string()
+}
+
+#[tokio::test]
+async fn salt_bundle_is_served_from_dist_and_unknown_names_404() {
+    let dir = tempfile::tempdir().unwrap();
+    write_views(dir.path());
+    let views = dir.path().join("app/views");
+    std::fs::write(views.join("pages/salt.html"), SALT_PAGE).unwrap();
+    let app = TestApp::new_in(dir.path())
+        .await
+        .unwrap()
+        .route("/", get(salt_home));
+
+    let page = app.get("/").await.unwrap();
+    page.assert_ok();
+    let src = salt_script_src(&page.text());
+    assert!(src.starts_with("/salt-"), "{src}");
+
+    let bundle = app.get(&src).await.unwrap();
+    bundle
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert!(bundle.text().contains("classList.toggle"));
+    assert!(bundle.text().contains("\"toggle\": toggle"));
+
+    app.get("/salt-deadbeefdeadbeef.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+    app.get("/salt-nope.js").await.unwrap().assert_not_found();
+    app.get("/salt-0000000000000000.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+}
+
+#[tokio::test]
+async fn missing_dist_with_salt_page_writes_and_serves_the_bundle() {
+    let dir = tempfile::tempdir().unwrap();
+    let views = dir.path().join("app/views");
+    std::fs::create_dir_all(views.join("pages")).unwrap();
+    std::fs::create_dir_all(views.join("layouts")).unwrap();
+    std::fs::write(views.join("insular.json"), r#"{"layout": "application"}"#).unwrap();
+    std::fs::write(
+        views.join("layouts/application.html"),
+        "<html><body><slot></slot></body></html>",
+    )
+    .unwrap();
+    std::fs::write(views.join("pages/salt.html"), SALT_PAGE).unwrap();
+    let app = TestApp::new_in(dir.path())
+        .await
+        .unwrap()
+        .route("/", get(salt_home));
+
+    let page = app.get("/").await.unwrap();
+    page.assert_ok();
+    let src = salt_script_src(&page.text());
+
+    let bundle = app.get(&src).await.unwrap();
+    bundle
+        .assert_ok()
+        .assert_header("content-type", "text/javascript");
+    assert!(bundle.text().contains("classList.toggle"));
+
+    app.get("/salt-ffffffffffffffff.js")
+        .await
+        .unwrap()
+        .assert_not_found();
+}

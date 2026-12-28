@@ -59,6 +59,7 @@ impl Page {
         let nodes = super::render::render_page(view, name, &props, None, context)?;
         let manifest = view.manifest();
         let nodes = super::tokens::inject_tokens_link(nodes, manifest.tokens_url());
+        let nodes = super::salt::inject_salt_script(view, nodes)?;
         let nodes = super::reload::inject_reload_script(nodes, view.live_reload_enabled());
 
         Ok(Self {

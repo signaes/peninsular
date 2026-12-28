@@ -64,13 +64,18 @@ impl AssetManifest {
     /// `<views root>/dist`.
     ///
     /// Accepts the logical tokens URL, its built URL, `/static/<name>` logical
-    /// names from the manifest, and `/static/<built>` paths. Returns `None` for
-    /// paths outside the served asset namespace.
+    /// names from the manifest, `/static/<built>` paths, and generated
+    /// `/salt-<hash>.js` runtime bundles written under `dist` at render time.
+    /// Returns `None` for paths outside the served asset namespace.
     pub(crate) fn resolve_request_path(&self, request_path: &str) -> Option<String> {
         if let Some(tokens) = self.tokens.as_deref()
             && (request_path == TOKENS_LOGICAL || request_path == tokens)
         {
             return Some(tokens.trim_start_matches('/').to_string());
+        }
+
+        if let Some(name) = salt_bundle_name(request_path) {
+            return Some(name.to_string());
         }
 
         let name = request_path.strip_prefix("/static/")?;
@@ -79,6 +84,15 @@ impl AssetManifest {
 
         Some(format!("static/{relative}"))
     }
+}
+
+/// Return the file name when `request_path` names a top-level salt bundle.
+fn salt_bundle_name(request_path: &str) -> Option<&str> {
+    let name = request_path.strip_prefix('/')?;
+    let hash = name.strip_prefix("salt-")?.strip_suffix(".js")?;
+    let is_hash = !hash.is_empty() && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+
+    is_hash.then_some(name)
 }
 
 fn read_manifest(path: &Path) -> Result<BTreeMap<String, String>, ViewError> {

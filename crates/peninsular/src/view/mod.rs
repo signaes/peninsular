@@ -19,6 +19,7 @@ pub(crate) mod reload;
 mod render;
 #[cfg(test)]
 mod runtime_tests;
+mod salt;
 mod tokens;
 
 use crate::config::Environment;
@@ -53,6 +54,16 @@ pub enum ViewError {
         path: String,
 
         /// Parse or read error message.
+        message: String,
+    },
+
+    /// Failed to write a generated view asset.
+    #[error("asset write error at `{path}`: {message}")]
+    AssetWrite {
+        /// Path to the asset file.
+        path: String,
+
+        /// Write error message.
         message: String,
     },
 
