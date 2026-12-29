@@ -1,6 +1,6 @@
 # Peninsular Architecture
 
-Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue. 2026-12-28: package ready for a 0.1.0-alpha.1 pre-alpha publish; Postgres support was removed from the runtime on 2026-12-28 (commit 914455b) because only the SQLite path was tested and maintained, and the CLI/docs now scaffold SQLite only.
+Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue. 2026-12-29: 0.1.0-alpha.1 pre-alpha publish; Postgres support was removed from the runtime on 2026-12-28 (commit 914455b) because only the SQLite path was tested and maintained, and the CLI/docs now scaffold SQLite only. 2026-12-29: 0.1.0-alpha.2 release — runtime views serve static assets and tokens from the built manifest, runtime pages ship the salt bundle and component module scripts, `peninsular dev`/`serve`/`seed`, dev live reload, request-bound `csrf_token()`, and dev re-reads a rebuilt asset manifest.
 
 Peninsular is a personal, Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite, and the `insular` HTML component library.
 
@@ -242,7 +242,7 @@ Workspace dependencies:
 - `sqlx` with `runtime-tokio`, `sqlite`
 - `tokio`
 - `tokio-stream` 0.1 (already in the dependency graph through `sqlx`; used for the development SSE receiver stream)
-- `insular` 0.6.0-alpha.3 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
+- `insular` 0.6.0-alpha.4 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
 - `mrk` 0.11.1 (crates.io)
 - `serde`, `serde_json`
 - `tracing`
@@ -291,7 +291,7 @@ Still pending for M0:
 - `View::load` takes the view-root directory directly rather than the project root; the framework passes `config.views_root`.
 - `Controller` actions return `impl Future<Output = Result<Response, Error>> + Send` instead of `async fn` so generated route handlers satisfy Axum's `Handler` trait.
 - `peninsular dev` is the development server (2026-12-28, card main-0043): it requires `Peninsular.toml` and `Cargo.toml`, applies pending migrations, runs the initial view build and in-process watch loop through `insular::dev::watch` (peninsular-cli enables insular's `site` feature; the runtime crate keeps it off), starts `cargo run` and propagates its exit code, prints the bind URL, and increments `dist/.reload` after every build outcome. A failed startup build prints its diagnostics and exits non-zero before starting the app; Ctrl-C shuts the watch, kills the child, and exits cleanly. `peninsular serve` is the production entry: it applies migrations and runs the app from a release build (`cargo run --release`, or the built `target/release/<name>` binary when present), with no view build, watcher, or reload, exiting with the app's status. This replaces the main-0040 `peninsular serve` development loop and its peninsular-side mtime watcher.
-- The workspace carries a temporary `[patch.crates-io]` pointing `insular` at `../../insular/crates/insular` (2026-12-28, card main-0043) because published insular 0.6.0-alpha.3 lacks `insular::dev`; remove the patch when insular publishes 0.6.0-alpha.4.
+- The temporary `[patch.crates-io]` pointing `insular` at `../insular/crates/insular` (2026-12-28, card main-0043) was removed for the 0.1.0-alpha.2 release (2026-12-29) once insular `0.6.0-alpha.4` published with `insular::dev`; the workspace resolves `insular = "0.6.0-alpha.4"` from crates.io.
 - The `peninsular-cli` binary target is named `peninsular` (for the command-line UX) and has `doc = false` to avoid a workspace doc collision with the `peninsular` library crate.
 - Multi-model transactions were moved from M2 to M1 and implemented via `ControllerContext::transaction` using `SqlxTransaction`.
 

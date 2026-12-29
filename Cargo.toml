@@ -3,7 +3,7 @@ members = ["crates/*", "examples/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 rust-version = "1.99.1"
 authors = ["Thiago Oliveira <thiago@signaes.com>"]
@@ -11,9 +11,9 @@ license = "MIT"
 repository = "https://github.com/signaes/peninsular"
 
 [workspace.dependencies]
-peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.1" }
-peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.1" }
-insular = { version = "0.6.0-alpha.3", default-features = false }
+peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.2" }
+peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.2" }
+insular = { version = "0.6.0-alpha.4", default-features = false }
 mrk = { version = "0.11.1" }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "query", "tokio"] }
 sqlx = { version = "0.8", default-features = false, features = [
@@ -60,11 +60,6 @@ syn = { version = "2.0", features = ["full"] }
 tempfile = "3.14"
 temp-env = "0.3"
 serial_test = "3.2"
-
-# Dev patch: the published insular 0.6.0-alpha.3 lacks the `insular::dev`
-# library loop. Remove when insular publishes 0.6.0-alpha.4.
-[patch.crates-io]
-insular = { path = "../insular/crates/insular" }
 
 [profile.release]
 opt-level = 3
