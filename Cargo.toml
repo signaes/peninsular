@@ -13,7 +13,7 @@ repository = "https://github.com/signaes/peninsular"
 [workspace.dependencies]
 peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.3" }
 peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.3" }
-insular = { version = "0.6.0-alpha.4", default-features = false }
+insular = { path = "../insular/crates/insular", version = "0.6.0-alpha.4", default-features = false }
 mrk = { version = "0.11.1" }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "query", "tokio"] }
 sqlx = { version = "0.8", default-features = false, features = [
