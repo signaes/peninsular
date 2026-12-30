@@ -850,7 +850,11 @@ fn write_tsx_manifest(root: &std::path::Path, template: &str) {
         "components": [{
             "source": "tsx-card.tsx",
             "template": template,
-            "manifest": {"name": "tsx-card", "export": "TsxCard"}
+            "manifest": {
+                "name": "tsx-card",
+                "export": "TsxCard",
+                "state": {"initial": {"kind": "idle"}, "variants": []}
+            }
         }]
     });
     std::fs::write(dist.join("components.json"), manifest.to_string()).unwrap();
@@ -913,4 +917,90 @@ fn development_refreshes_precompiled_tsx_templates() {
         second.contains(r#"<p class="version-two" data-insular-component="tsx-card">Hi</p>"#),
         "{second}"
     );
+}
+
+#[test]
+fn runtime_tsx_components_render_initial_state_and_explicit_state_wins() {
+    let dir = tsx_fixture();
+    let root = dir.path().join("views");
+    write_tsx_manifest(
+        &root,
+        r#"<p class="tsx-card">{{ state.kind }}:{{ label }}</p>"#,
+    );
+    let view = View::load(&root).unwrap();
+
+    let html = render_page_html(&view, "tsx-page", serde_json::json!({"title": "TSX"}));
+    assert!(html.contains("idle:Hi"), "{html}");
+
+    let fragment = view
+        .render_component("tsx-card", serde_json::json!({"label": "New"}))
+        .unwrap();
+    assert_eq!(
+        insular::render_nodes(&fragment.nodes),
+        r#"<p class="tsx-card">idle:New</p>"#
+    );
+
+    let explicit = view
+        .render_component(
+            "tsx-card",
+            serde_json::json!({"label": "New", "state": {"kind": "editing"}}),
+        )
+        .unwrap();
+    assert_eq!(
+        insular::render_nodes(&explicit.nodes),
+        r#"<p class="tsx-card">editing:New</p>"#
+    );
+}
+
+#[test]
+fn runtime_islands_inject_assets_and_bootstrap() {
+    let dir = tsx_fixture();
+    let root = dir.path().join("views");
+    std::fs::create_dir_all(root.join("dist/islands")).unwrap();
+    std::fs::write(root.join("dist/islands/tsx-card.css"), ".card {}").unwrap();
+    std::fs::write(
+        root.join("pages/island-page.html"),
+        r#"<link rel="insular-import" href="../components/tsx-card.tsx"><section><tsx-card :island="tsx-card" label="Hi"></tsx-card></section>"#,
+    )
+    .unwrap();
+    write_tsx_manifest(
+        &root,
+        r#"<p class="tsx-card">{{ state.kind }}:{{ label }}</p>"#,
+    );
+    let view = View::load(&root).unwrap();
+
+    let html = render_page_html(&view, "island-page", serde_json::json!({"title": "Island"}));
+    assert!(html.contains(r#"data-insular-island="tsx-card""#), "{html}");
+    assert!(
+        html.contains(r#"&quot;kind&quot;:&quot;idle&quot;"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"<link rel="stylesheet" href="/islands/tsx-card.css">"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"<script type="module" src="/islands/tsx-card.js"></script>"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#""@insular/runtime": "/islands/runtime.js""#),
+        "{html}"
+    );
+    assert!(
+        html.contains("mountAll(document, document, \"/islands/\")"),
+        "{html}"
+    );
+
+    let manifest = AssetManifest::default();
+    assert_eq!(
+        manifest.resolve_request_path("/islands/runtime.js"),
+        Some("islands/runtime.js".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/islands/tsx-card.css"),
+        Some("islands/tsx-card.css".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/islands/"), None);
+    assert_eq!(manifest.resolve_request_path("/islands/../secret"), None);
 }

@@ -18,7 +18,7 @@ use crate::app::dev_reload::FileFingerprint;
 use super::ViewError;
 
 /// One precompiled TSX component resolved from the build manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TsxComponent {
     /// Component tag name.
     pub name: String,
@@ -28,10 +28,13 @@ pub(crate) struct TsxComponent {
 
     /// Lowered Insular HTML template.
     pub template: String,
+
+    /// Initial state parsed from the TSX manifest, when declared.
+    pub initial_state: Option<insular::Value>,
 }
 
 /// All precompiled TSX components in a view root.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TsxManifest {
     components: BTreeMap<String, TsxComponent>,
 }
@@ -76,6 +79,10 @@ impl TsxManifest {
                     name: entry.manifest.name,
                     source_path,
                     template: entry.template,
+                    initial_state: entry
+                        .manifest
+                        .state
+                        .map(|state| super::json_to_value(&state.initial)),
                 },
             );
         }
@@ -123,6 +130,13 @@ struct RawComponent {
 #[derive(Debug, Deserialize)]
 struct RawManifestFields {
     name: String,
+    #[serde(default)]
+    state: Option<RawState>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawState {
+    initial: serde_json::Value,
 }
 
 #[derive(Debug)]

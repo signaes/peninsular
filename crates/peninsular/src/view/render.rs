@@ -133,6 +133,7 @@ pub fn render_component(
     let engine = view.engine();
     let tsx = view.tsx_manifest();
     let aliases = aliases_with_tsx(view, &tsx);
+    let mut render_props = props.clone();
     let template = if let Some(entry) = engine.components().get(tag) {
         match aliases.precompiled(&entry.html_path) {
             Some(source) => Template::parse_with_aliases(source, &entry.html_path, &aliases)
@@ -141,6 +142,11 @@ pub fn render_component(
                 .map_err(ViewEngineError::from)?,
         }
     } else if let Some(component) = tsx.get(tag) {
+        if let Some(state) = &component.initial_state {
+            render_props
+                .entry("state".to_string())
+                .or_insert_with(|| state.clone());
+        }
         Template::parse_with_aliases(&component.template, &component.source_path, &aliases)
             .map_err(ViewEngineError::from)?
     } else {
@@ -155,7 +161,7 @@ pub fn render_component(
         functions: &functions,
     };
 
-    Ok(template.nodes_with_context(props, &Slots::default(), &ctx))
+    Ok(template.nodes_with_context(&render_props, &Slots::default(), &ctx))
 }
 
 fn functions_for(view: &View, context: &RenderContext) -> ViewFunctions {
@@ -194,6 +200,9 @@ fn aliases_with_tsx(view: &View, tsx: &TsxManifest) -> Aliases {
     for component in tsx.iter() {
         aliases =
             aliases.with_precompiled(component.source_path.clone(), component.template.clone());
+        if let Some(state) = &component.initial_state {
+            aliases = aliases.with_precompiled_state(component.source_path.clone(), state.clone());
+        }
     }
     aliases
 }

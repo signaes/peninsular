@@ -67,3 +67,8 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[patch.crates-io]
+# Temporary local patch while insular-0162 (precompiled TSX initial state) is
+# unreleased; remove when insular 0.6.0-alpha.6 is published.
+insular = { path = "../insular/crates/insular" }

@@ -13,6 +13,7 @@ mod assets;
 mod axum;
 mod component_assets;
 mod functions;
+mod islands;
 mod manifest_cache;
 mod page;
 mod props;
@@ -223,7 +224,7 @@ fn json_to_props(value: &serde_json::Value) -> Props {
     }
 }
 
-fn json_to_value(value: &serde_json::Value) -> Value {
+pub(crate) fn json_to_value(value: &serde_json::Value) -> Value {
     match value {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::Bool(b) => Value::Bool(*b),

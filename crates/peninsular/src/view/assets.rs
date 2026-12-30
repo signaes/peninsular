@@ -97,6 +97,11 @@ impl AssetManifest {
             return self.resolve_component_request(request_path);
         }
 
+        if let Some(name) = request_path.strip_prefix("/islands/") {
+            let safe = !name.is_empty() && is_safe_relative_path(name);
+            return safe.then(|| format!("islands/{name}"));
+        }
+
         let name = request_path.strip_prefix("/static/")?;
         let built = self.resolve_static(name);
         let relative = built.strip_prefix("/static/")?;

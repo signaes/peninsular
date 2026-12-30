@@ -1420,8 +1420,6 @@ dependencies = [
 [[package]]
 name = "insular"
 version = "0.6.0-alpha.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfd4a08f0cdbb881d5507c0b0f3eee2e0071b73bb28ef49c4c92f29692c95f1b"
 dependencies = [
  "design-md",
  "image",
@@ -1449,8 +1447,6 @@ dependencies = [
 [[package]]
 name = "insular-core"
 version = "0.6.0-alpha.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14cc095f49779b1128986ac3493a1ad630c330fc01b0b9800ae16bc61bd5d1a4"
 dependencies = [
  "mrk",
  "mrk-parse-html",
