@@ -1,6 +1,6 @@
 # Peninsular Architecture
 
-Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue. 2026-12-29: 0.1.0-alpha.1 pre-alpha publish; Postgres support was removed from the runtime on 2026-12-28 (commit 914455b) because only the SQLite path was tested and maintained, and the CLI/docs now scaffold SQLite only. 2026-12-30: 0.1.0-alpha.4 release — temporary local insular path pin removed; peninsular resolves insular `0.6.0-alpha.5` from crates.io. 2026-12-30: 0.1.0-alpha.5 release — runtime views load precompiled TSX component templates and manifest initial state, mount TSX islands with declarative state and serve island assets; resolves insular `0.6.0-alpha.6` from crates.io. 2026-12-30: 0.1.0-alpha.6 release — dependency refresh to insular `0.6.0-alpha.7` (TSX fragment, child component import and template-literal lowering). 2026-12-30: 0.1.0-alpha.7 release — dependency refresh to insular `0.6.0-alpha.8` (TSX island invocation lowering, component-root island hydration, keydown transitions and salt bundle filtering). 2026-12-30: 0.1.0-alpha.8 release — dependency refresh to insular `0.6.0-alpha.10` (TSX authoring types, component distribution and versioned TSX rendering).
+Status: M0 design locked on 2026-11-09; M1 implemented on 2026-11-09; M2 background jobs implemented on 2026-11-09 with a dedicated SQLite database for the queue. 2026-12-29: 0.1.0-alpha.1 pre-alpha publish; Postgres support was removed from the runtime on 2026-12-28 (commit 914455b) because only the SQLite path was tested and maintained, and the CLI/docs now scaffold SQLite only. 2026-12-30: 0.1.0-alpha.4 release — temporary local insular path pin removed; peninsular resolves insular `0.6.0-alpha.5` from crates.io. 2026-12-30: 0.1.0-alpha.5 release — runtime views load precompiled TSX component templates and manifest initial state, mount TSX islands with declarative state and serve island assets; resolves insular `0.6.0-alpha.6` from crates.io. 2026-12-30: 0.1.0-alpha.6 release — dependency refresh to insular `0.6.0-alpha.7` (TSX fragment, child component import and template-literal lowering). 2026-12-30: 0.1.0-alpha.7 release — dependency refresh to insular `0.6.0-alpha.8` (TSX island invocation lowering, component-root island hydration, keydown transitions and salt bundle filtering). 2026-12-30: 0.1.0-alpha.8 release — dependency refresh to insular `0.6.0-alpha.10` (TSX authoring types, component distribution and versioned TSX rendering). 2026-12-30: 0.1.0-alpha.9 release — dependency refresh to insular `0.6.0-alpha.11` (Salt ignores compact TSX island bindings inside island roots).
 
 Peninsular is a Rails/Django-inspired web framework for Rust. It sits on top of Axum, SQLx, SQLite, and the `insular` HTML component library.
 
@@ -242,7 +242,7 @@ Workspace dependencies:
 - `sqlx` with `runtime-tokio`, `sqlite`
 - `tokio`
 - `tokio-stream` 0.1 (already in the dependency graph through `sqlx`; used for the development SSE receiver stream)
-- `insular` 0.6.0-alpha.10 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
+- `insular` 0.6.0-alpha.11 (crates.io; `peninsular-cli` enables its `site` feature for view builds)
 - `mrk` 0.11.1 (crates.io)
 - `serde`, `serde_json`
 - `tracing`

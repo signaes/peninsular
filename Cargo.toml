@@ -3,7 +3,7 @@ members = ["crates/*", "examples/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.8"
+version = "0.1.0-alpha.9"
 edition = "2024"
 rust-version = "1.99.1"
 authors = ["Thiago Oliveira <thiago@signaes.com>"]
@@ -11,9 +11,9 @@ license = "MIT"
 repository = "https://github.com/signaes/peninsular"
 
 [workspace.dependencies]
-peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.8" }
-peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.8" }
-insular = { version = "0.6.0-alpha.10", default-features = false }
+peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.9" }
+peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.9" }
+insular = { version = "0.6.0-alpha.11", default-features = false }
 mrk = { version = "0.11.1" }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "query", "tokio"] }
 sqlx = { version = "0.8", default-features = false, features = [
