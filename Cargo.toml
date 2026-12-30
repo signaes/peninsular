@@ -3,7 +3,7 @@ members = ["crates/*", "examples/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 edition = "2024"
 rust-version = "1.99.1"
 authors = ["Thiago Oliveira <thiago@signaes.com>"]
@@ -11,9 +11,9 @@ license = "MIT"
 repository = "https://github.com/signaes/peninsular"
 
 [workspace.dependencies]
-peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.4" }
-peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.4" }
-insular = { version = "0.6.0-alpha.5", default-features = false }
+peninsular = { path = "crates/peninsular", version = "0.1.0-alpha.5" }
+peninsular-macros = { path = "crates/peninsular-macros", version = "0.1.0-alpha.5" }
+insular = { version = "0.6.0-alpha.6", default-features = false }
 mrk = { version = "0.11.1" }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "query", "tokio"] }
 sqlx = { version = "0.8", default-features = false, features = [
@@ -67,8 +67,3 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
-
-[patch.crates-io]
-# Temporary local patch while insular-0162 (precompiled TSX initial state) is
-# unreleased; remove when insular 0.6.0-alpha.6 is published.
-insular = { path = "../insular/crates/insular" }

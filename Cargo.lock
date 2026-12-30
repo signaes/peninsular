@@ -1419,7 +1419,9 @@ dependencies = [
 
 [[package]]
 name = "insular"
-version = "0.6.0-alpha.5"
+version = "0.6.0-alpha.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2a6a5857182cdc8c576eadbbb3760048a13d50a7bcd2d41fc973d56146fa88f"
 dependencies = [
  "design-md",
  "image",
@@ -1446,7 +1448,9 @@ dependencies = [
 
 [[package]]
 name = "insular-core"
-version = "0.6.0-alpha.5"
+version = "0.6.0-alpha.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f52f4799c53ed0286f99a82811989cc187e3672f26a3e84697906791b8b1a6f3"
 dependencies = [
  "mrk",
  "mrk-parse-html",
@@ -2305,7 +2309,7 @@ dependencies = [
 
 [[package]]
 name = "peninsular"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "axum",
  "base64",
@@ -2337,7 +2341,7 @@ dependencies = [
 
 [[package]]
 name = "peninsular-cli"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -2353,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "peninsular-macros"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "proc-macro2",
  "quote",

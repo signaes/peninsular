@@ -1,6 +1,6 @@
 # AGENTS.md — working agreement
 
-`peninsular` is a personal web framework for Rust, built on Axum, SQLx, SQLite/Postgres, and the `insular` view library. `ARCHITECTURE.md` is the specification reference for locked decisions.
+`peninsular` is a web framework for Rust, built on Axum, SQLx, SQLite/Postgres, and the `insular` view library. `ARCHITECTURE.md` is the specification reference for locked decisions.
 
 <!-- principles:begin general -->
 ## Principles: general

@@ -3,7 +3,7 @@
 ## Install the CLI
 
 ```sh
-cargo install peninsular-cli --version 0.1.0-alpha.4
+cargo install peninsular-cli --version 0.1.0-alpha.5
 ```
 
 ## Create an app
