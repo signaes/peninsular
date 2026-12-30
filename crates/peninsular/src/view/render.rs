@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use insular::insular_core::template::Aliases;
 use insular::insular_core::template::render::Context;
 use insular::{Diagnostic, PageAnalysis, Props, Slots, Template, ViewEngine, ViewEngineError};
 
 use super::functions::ViewFunctions;
 use super::props::{diagnostic_error, page_props};
+use super::tsx::TsxManifest;
 use super::{View, ViewError};
 
 /// Diagnostic when a page has named slot fillers but no layout is selected.
@@ -76,9 +78,10 @@ pub(crate) fn render_page_with_components(
         )])
     })?;
 
-    let page_analysis =
-        Template::parse_page_with_aliases(&source, &page_path, &engine.config().aliases)
-            .map_err(ViewEngineError::from)?;
+    let tsx = view.tsx_manifest();
+    let aliases = aliases_with_tsx(view, &tsx);
+    let page_analysis = Template::parse_page_with_aliases(&source, &page_path, &aliases)
+        .map_err(ViewEngineError::from)?;
     let page_props = page_props(engine, &page_relative, props)?;
     let layout_name = resolve_layout(engine, layout);
 
@@ -94,7 +97,7 @@ pub(crate) fn render_page_with_components(
     }
 
     let layout_template = match &layout_name {
-        Some(name) => Some(load_layout(view, &page_relative, name)?),
+        Some(name) => Some(load_layout(view, &page_relative, name, &aliases)?),
         None => None,
     };
     let functions = functions_for(view, context);
@@ -128,15 +131,25 @@ pub fn render_component(
     context: &RenderContext,
 ) -> Result<Vec<mrk::Node>, ViewError> {
     let engine = view.engine();
-    let entry = engine
-        .components()
-        .get(tag)
-        .ok_or_else(|| ViewEngineError::NotFound {
+    let tsx = view.tsx_manifest();
+    let aliases = aliases_with_tsx(view, &tsx);
+    let template = if let Some(entry) = engine.components().get(tag) {
+        match aliases.precompiled(&entry.html_path) {
+            Some(source) => Template::parse_with_aliases(source, &entry.html_path, &aliases)
+                .map_err(ViewEngineError::from)?,
+            None => Template::parse_file_with_aliases(&entry.html_path, &aliases)
+                .map_err(ViewEngineError::from)?,
+        }
+    } else if let Some(component) = tsx.get(tag) {
+        Template::parse_with_aliases(&component.template, &component.source_path, &aliases)
+            .map_err(ViewEngineError::from)?
+    } else {
+        return Err(ViewEngineError::NotFound {
             kind: "component",
             name: tag.to_string(),
-        })?;
-    let template = Template::parse_file_with_aliases(&entry.html_path, &engine.config().aliases)
-        .map_err(ViewEngineError::from)?;
+        }
+        .into());
+    };
     let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
@@ -152,10 +165,15 @@ fn functions_for(view: &View, context: &RenderContext) -> ViewFunctions {
     )
 }
 
-fn load_layout(view: &View, page_relative: &Path, name: &str) -> Result<Template, ViewError> {
+fn load_layout(
+    view: &View,
+    page_relative: &Path,
+    name: &str,
+    aliases: &Aliases,
+) -> Result<Template, ViewError> {
     let layout_path = view.root().join("layouts").join(format!("{name}.html"));
 
-    match Template::parse_file_with_aliases(&layout_path, &view.engine().config().aliases) {
+    match Template::parse_file_with_aliases(&layout_path, aliases) {
         Ok(layout) => Ok(layout),
         Err(err) => {
             let mut diagnostics = vec![Diagnostic::new(
@@ -168,6 +186,16 @@ fn load_layout(view: &View, page_relative: &Path, name: &str) -> Result<Template
             Err(ViewEngineError::Diagnostics(diagnostics).into())
         }
     }
+}
+
+/// Overlay the precompiled TSX component templates on the site aliases.
+fn aliases_with_tsx(view: &View, tsx: &TsxManifest) -> Aliases {
+    let mut aliases = view.engine().config().aliases.clone();
+    for component in tsx.iter() {
+        aliases =
+            aliases.with_precompiled(component.source_path.clone(), component.template.clone());
+    }
+    aliases
 }
 
 fn render_with_layout(

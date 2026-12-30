@@ -841,3 +841,76 @@ fn development_reload_and_salt_scripts_coexist() {
     assert!(reload_at < body_end, "{html}");
     assert!(salt_at < body_end, "{html}");
 }
+
+fn write_tsx_manifest(root: &std::path::Path, template: &str) {
+    let dist = root.join("dist/tsx");
+    std::fs::create_dir_all(&dist).unwrap();
+    let manifest = serde_json::json!({
+        "schemaVersion": 1,
+        "components": [{
+            "source": "tsx-card.tsx",
+            "template": template,
+            "manifest": {"name": "tsx-card", "export": "TsxCard"}
+        }]
+    });
+    std::fs::write(dist.join("components.json"), manifest.to_string()).unwrap();
+}
+
+fn tsx_fixture() -> tempfile::TempDir {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(
+        root.join("components/tsx-card.tsx"),
+        "export const TsxCard = {};",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pages/tsx-page.html"),
+        r#"<link rel="insular-import" href="../components/tsx-card.tsx"><section><tsx-card label="Hi"></tsx-card></section>"#,
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn runtime_pages_and_fragments_render_precompiled_tsx_components() {
+    let dir = tsx_fixture();
+    let root = dir.path().join("views");
+    write_tsx_manifest(&root, r#"<p class="tsx-card">{{ label }}</p>"#);
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(&view, "tsx-page", serde_json::json!({"title": "TSX"}));
+    assert!(
+        html.contains(r#"<p class="tsx-card" data-insular-component="tsx-card">Hi</p>"#),
+        "{html}"
+    );
+
+    let fragment = view
+        .render_component("tsx-card", serde_json::json!({"label": "New"}))
+        .unwrap();
+    let fragment_html = insular::render_nodes(&fragment.nodes);
+    assert_eq!(fragment_html, r#"<p class="tsx-card">New</p>"#);
+}
+
+#[test]
+fn development_refreshes_precompiled_tsx_templates() {
+    let dir = tsx_fixture();
+    let root = dir.path().join("views");
+    write_tsx_manifest(&root, r#"<p class="v1">{{ label }}</p>"#);
+    let view = View::load(&root)
+        .unwrap()
+        .with_environment(crate::config::Environment::Development);
+
+    let first = render_page_html(&view, "tsx-page", serde_json::json!({"title": "TSX"}));
+    assert!(
+        first.contains(r#"<p class="v1" data-insular-component="tsx-card">Hi</p>"#),
+        "{first}"
+    );
+
+    write_tsx_manifest(&root, r#"<p class="version-two">{{ label }}</p>"#);
+    let second = render_page_html(&view, "tsx-page", serde_json::json!({"title": "TSX"}));
+    assert!(
+        second.contains(r#"<p class="version-two" data-insular-component="tsx-card">Hi</p>"#),
+        "{second}"
+    );
+}

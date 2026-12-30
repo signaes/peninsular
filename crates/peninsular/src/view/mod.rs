@@ -22,11 +22,13 @@ mod render;
 mod runtime_tests;
 mod salt;
 mod tokens;
+mod tsx;
 
 use crate::config::Environment;
 pub(crate) use assets::AssetManifest;
 use manifest_cache::ManifestCache;
 use render::RenderContext;
+use tsx::TsxCache;
 
 /// A loaded view engine that renders `insular` pages and components.
 #[derive(Debug, Clone)]
@@ -34,6 +36,7 @@ pub struct View {
     engine: ViewEngine,
     root: PathBuf,
     manifest: ManifestCache,
+    tsx: TsxCache,
     environment: Environment,
 }
 
@@ -94,11 +97,13 @@ impl View {
         let root = views_root.as_ref().to_path_buf();
         let engine = ViewEngine::load(&root)?;
         let manifest = ManifestCache::load(&root)?;
+        let tsx = TsxCache::load(&root)?;
 
         Ok(Self {
             engine,
             root,
             manifest,
+            tsx,
             environment: Environment::Production,
         })
     }
@@ -146,6 +151,15 @@ impl View {
     /// at startup.
     pub(crate) fn manifest(&self) -> Arc<AssetManifest> {
         self.manifest
+            .snapshot(self.environment == Environment::Development)
+    }
+
+    /// Return the current precompiled TSX component manifest.
+    ///
+    /// Development refreshes it when the insular build rewrites
+    /// `dist/tsx/components.json`; production keeps the startup snapshot.
+    pub(crate) fn tsx_manifest(&self) -> Arc<tsx::TsxManifest> {
+        self.tsx
             .snapshot(self.environment == Environment::Development)
     }
 }
