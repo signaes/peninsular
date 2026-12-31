@@ -112,7 +112,7 @@ Public modules:
   - `sqlite:./db/development.db` → SQLite with WAL, normal sync, 64MB cache.
 - Migrations live under `migrations/sqlite/NNN_name.sql`. The migration runner applies pending files in version order inside a transaction.
 - In development, `peninsular dev` runs migrations automatically unless `auto_migrate = false` in `Peninsular.toml`.
-- IDs are newtypes: e.g. `struct UserId(i64);`. The framework provides a `Id<T>` newtype to reduce repetition.
+- IDs are newtypes: e.g. `#[derive(sqlx::Type)] #[sqlx(transparent)] struct UserId(i64);`. `SqlxModel` accepts any `Model::Id` that SQLx can bind and decode for SQLite, so models use typed IDs directly (2026-12-31, card main-0065).
 
 ## View strategy
 
@@ -294,6 +294,7 @@ Still pending for M0:
 - The temporary `[patch.crates-io]` pointing `insular` at `../insular/crates/insular` (2026-12-28, card main-0043) was removed for the 0.1.0-alpha.2 release (2026-12-29) once insular `0.6.0-alpha.4` published with `insular::dev`; the 0.1.0-alpha.4 release (2026-12-30) removed the local path dependency and resolves `insular = "0.6.0-alpha.5"` from crates.io. A second temporary patch (2026-12-30, main-0054) carried precompiled TSX initial state until insular-0162 published; it was removed for the 0.1.0-alpha.5 release and the workspace resolves `insular = "0.6.0-alpha.6"` from crates.io.
 - The `peninsular-cli` binary target is named `peninsular` (for the command-line UX) and has `doc = false` to avoid a workspace doc collision with the `peninsular` library crate.
 - Multi-model transactions were moved from M2 to M1 and implemented via `ControllerContext::transaction` using `SqlxTransaction`.
+- Typed primary keys (2026-12-31, card main-0065): `SqlxModel` no longer requires `Model<Id = i64>`; a model may use a transparent newtype such as `#[derive(sqlx::Type)] #[sqlx(transparent)] struct UserId(i64);` and both repository insert paths decode `last_insert_rowid()` as `T::Id` on the same connection or transaction.
 
 ## M1 plan — persistence layer
 

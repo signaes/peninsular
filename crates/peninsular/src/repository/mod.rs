@@ -9,6 +9,8 @@ mod query;
 mod sql;
 mod sqlx_repo;
 mod tx;
+#[cfg(test)]
+mod typed_id_tests;
 
 pub use query::{Direction, Filter, FilterValue, Order, Pagination, Query};
 pub use sqlx_repo::SqlxRepository;
@@ -72,8 +74,27 @@ pub struct Paginated<T> {
 ///
 /// The `#[derive(CrudModel)]` macro generates this trait. It is SQLite-specific
 /// in M1; a Postgres counterpart will be added when multi-dialect support lands.
+///
+/// The primary key type is free to be a newtype as long as SQLx can bind and
+/// decode it for SQLite, for example:
+///
+/// ```ignore
+/// #[derive(Debug, Clone, sqlx::Type)]
+/// #[sqlx(transparent)]
+/// pub struct UserId(i64);
+/// ```
 pub trait SqlxModel:
-    Model<Id = i64> + Unpin + for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> + Send + Sync
+    Model<
+        Id: sqlx::Type<sqlx::Sqlite>
+                + for<'r> sqlx::Encode<'r, sqlx::Sqlite>
+                + for<'r> sqlx::Decode<'r, sqlx::Sqlite>
+                + Send
+                + Unpin
+                + 'static,
+    > + Unpin
+    + for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow>
+    + Send
+    + Sync
 {
     /// Bind non-primary-key field values for an `INSERT` statement.
     fn bind_for_insert<'q, 's: 'q>(
@@ -88,7 +109,7 @@ pub trait SqlxModel:
     ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>;
 
     /// Set the primary key from a generated SQLite `last_insert_rowid()`.
-    fn set_generated_id(&mut self, id: i64);
+    fn set_generated_id(&mut self, id: Self::Id);
 }
 
 /// A boxed future borrowing from a transaction context.

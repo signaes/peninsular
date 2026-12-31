@@ -105,12 +105,19 @@ impl<T: SqlxModel> Repository<T> for SqlxRepository<'_, T> {
 
     async fn insert(&mut self, model: &mut T) -> Result<(), DbError> {
         let Database::Sqlite(pool) = self.db;
+        let mut connection = pool.acquire().await?;
 
         let sql = insert_sql::<T>();
         let query = sqlx::query(&sql);
         let query = model.bind_for_insert(query);
-        let result = query.execute(pool).await?;
-        model.set_generated_id(result.last_insert_rowid());
+        query.execute(&mut *connection).await?;
+
+        // `last_insert_rowid()` is per connection, so both statements must run
+        // on the same acquired connection to keep the id exact under concurrency.
+        let id = sqlx::query_scalar::<_, T::Id>("SELECT last_insert_rowid()")
+            .fetch_one(&mut *connection)
+            .await?;
+        model.set_generated_id(id);
 
         Ok(())
     }

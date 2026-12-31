@@ -71,6 +71,18 @@ mod tests {
         bio: String,
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+    #[sqlx(transparent)]
+    struct TxAccountId(i64);
+
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, crate::CrudModel)]
+    #[table = "accounts"]
+    struct TxAccount {
+        #[primary_key]
+        id: TxAccountId,
+        name: String,
+    }
+
     async fn context_with_db(dir: &tempfile::TempDir) -> ControllerContext {
         let mut config = crate::config::Config::load_from(dir.path()).unwrap();
         config.database_url = format!("sqlite:{}", dir.path().join("test.db").display());
@@ -161,6 +173,42 @@ mod tests {
         let mut profiles = SqlxRepository::<TxProfile>::new(&db);
         assert_eq!(users.count().await.unwrap(), 0);
         assert_eq!(profiles.count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn transaction_supports_typed_newtype_primary_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context_with_db(&dir).await;
+        let db = ctx.db();
+        let crate::db::Database::Sqlite(pool) = &db;
+        sqlx::query(
+            "CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+
+        let account_id = ctx
+            .transaction(async |tx| {
+                let mut account = TxAccount {
+                    id: TxAccountId(0),
+                    name: "Ada".to_string(),
+                };
+                tx.insert(&mut account).await?;
+
+                let found = tx.find_by_id::<TxAccount>(account.id).await?.unwrap();
+                assert_eq!(found.name, "Ada");
+
+                Ok(account.id)
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(account_id, TxAccountId(1));
+
+        let mut accounts = SqlxRepository::<TxAccount>::new(&db);
+        assert_eq!(accounts.count().await.unwrap(), 1);
     }
 
     #[tokio::test]

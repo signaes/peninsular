@@ -138,16 +138,21 @@ automatically.
 
 ## Models and repositories
 
-Define a model with `#[derive(CrudModel)]`:
+Define a model with `#[derive(CrudModel)]`. Primary keys can be `i64` or a
+transparent newtype over `i64`:
 
 ```rust
 use peninsular::CrudModel;
+
+#[derive(Debug, Clone, Copy, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct PostId(pub i64);
 
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow, CrudModel)]
 #[table = "posts"]
 pub struct Post {
     #[primary_key]
-    pub id: i64,
+    pub id: PostId,
     pub title: String,
     pub body: String,
 }

@@ -370,6 +370,18 @@ mod tests {
         name: String,
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+    #[sqlx(transparent)]
+    struct InvoiceId(i64);
+
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, crate::CrudModel)]
+    #[table = "invoices"]
+    struct Invoice {
+        #[primary_key]
+        id: InvoiceId,
+        title: String,
+    }
+
     struct FailingSerialize;
 
     impl serde::Serialize for FailingSerialize {
@@ -481,5 +493,48 @@ mod tests {
             .await
             .unwrap()
             .assert_contains("a=b");
+    }
+
+    #[tokio::test]
+    async fn test_app_repository_round_trip_with_typed_id() {
+        let root = tempfile::tempdir().unwrap();
+        let app = TestApp::new_in(root.path()).await.unwrap();
+
+        let crate::db::Database::Sqlite(pool) = app.db();
+        sqlx::query(
+            "CREATE TABLE invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+
+        app.seed(|repo| {
+            Box::pin(async move {
+                let mut invoice = Invoice {
+                    id: InvoiceId(0),
+                    title: "First".to_string(),
+                };
+                repo.insert(&mut invoice).await?;
+                assert_eq!(invoice.id, InvoiceId(1));
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+
+        let mut repo = app.repository::<Invoice>();
+        let mut second = Invoice {
+            id: InvoiceId(0),
+            title: "Second".to_string(),
+        };
+        repo.insert(&mut second).await.unwrap();
+        assert_eq!(second.id, InvoiceId(2));
+
+        let found = repo.find_by_id(InvoiceId(1)).await.unwrap().unwrap();
+        assert_eq!(found.title, "First");
+        assert_eq!(repo.count().await.unwrap(), 2);
+
+        repo.delete(&found).await.unwrap();
+        assert_eq!(repo.count().await.unwrap(), 1);
     }
 }

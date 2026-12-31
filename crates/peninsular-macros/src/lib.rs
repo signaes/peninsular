@@ -102,7 +102,7 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream2, syn:
             type Id = #pk_type;
 
             fn id(&self) -> Self::Id {
-                self.#pk_ident
+                self.#pk_ident.clone()
             }
 
             fn set_id(&mut self, id: Self::Id) {
@@ -128,8 +128,8 @@ fn derive_crud_model_inner(input: syn::DeriveInput) -> Result<TokenStream2, syn:
                 query
             }
 
-            fn set_generated_id(&mut self, id: i64) {
-                peninsular::Model::set_id(self, id as Self::Id);
+            fn set_generated_id(&mut self, id: Self::Id) {
+                peninsular::Model::set_id(self, id);
             }
         }
     };
@@ -241,6 +241,7 @@ mod tests {
         assert!(tokens.contains("const PRIMARY_KEY : & 'static str = stringify ! (id)"));
         assert!(tokens.contains("impl peninsular :: SqlxModel for Post"));
         assert!(tokens.contains("query = query . bind (& self . title)"));
+        assert!(tokens.contains("fn set_generated_id (& mut self , id : Self :: Id)"));
     }
 
     #[test]

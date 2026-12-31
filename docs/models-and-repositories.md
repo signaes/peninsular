@@ -22,8 +22,31 @@ Requirements:
 
 - `#[table = "..."]` on the struct sets `Model::TABLE_NAME`.
 - Exactly one field must have `#[primary_key]`.
-- The primary key type must be `i64` for the default SQLite repository.
+- The primary key type must be bindable by SQLx for SQLite: `i64` works, and
+  a newtype over `i64` must derive `sqlx::Type` with `#[sqlx(transparent)]` so
+  SQLx binds and decodes it like the inner value.
 - Derive `sqlx::FromRow` so SQLx can map query results to the struct.
+
+A typed primary key looks like this:
+
+```rust
+use peninsular::CrudModel;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct UserId(pub i64);
+
+#[derive(Debug, Clone, sqlx::FromRow, CrudModel)]
+#[table = "users"]
+pub struct User {
+    #[primary_key]
+    pub id: UserId,
+    pub name: String,
+}
+```
+
+Repositories receive `T::Id` (here `UserId`) and decode the generated primary
+key after `insert` as that same type.
 
 The `Model` trait is metadata-only:
 
@@ -147,6 +170,22 @@ let page = repo
             .order_by("created_at", Direction::Desc),
     )
     .await?;
+```
+
+Filters take values that convert into `FilterValue`. `FilterValue` implements
+`From` for `i64`, `i32`, `bool`, `String`, and `&str`; it deliberately has no
+blanket conversion from application newtypes. Convert a typed id with `.0` (for
+example `Filter::eq("id", user.id.0)`) or add your own conversion in the
+application:
+
+```rust
+use peninsular::FilterValue;
+
+impl From<UserId> for FilterValue {
+    fn from(id: UserId) -> Self {
+        FilterValue::Integer(id.0)
+    }
+}
 ```
 
 Use `ctx.config().default_per_page` when you want the configured default:
