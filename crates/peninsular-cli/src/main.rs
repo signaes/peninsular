@@ -13,6 +13,7 @@ mod migrate;
 mod new;
 mod seed;
 mod serve;
+mod skills;
 mod test;
 
 use clap::Parser;
@@ -63,6 +64,12 @@ async fn main() -> anyhow::Result<()> {
             GenerateKind::Scaffold { name } => generate::scaffold(&root, &name)?,
             GenerateKind::Job { name } => generate::job(&root, &name)?,
         },
+        Cli::Skills { action } => {
+            let code = skills::run(&root, &action)?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
     }
 
     Ok(())

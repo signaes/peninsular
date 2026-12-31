@@ -61,6 +61,11 @@ const TOPICS: &[Topic] = &[
         title: "Background jobs",
         source: include_str!("../docs/jobs.md"),
     },
+    Topic {
+        name: "skills",
+        title: "Agent skills",
+        source: include_str!("../docs/skills.md"),
+    },
 ];
 
 /// Run the docs viewer.
@@ -117,5 +122,15 @@ mod tests {
     #[test]
     fn known_topic_returns_ok() {
         run(Some("patterns"), false).unwrap();
+    }
+
+    #[test]
+    fn skills_topic_documents_install_command() {
+        let topic = TOPICS.iter().find(|t| t.name == "skills").unwrap();
+
+        assert!(topic.source.contains("peninsular skills install"));
+        assert!(topic.source.contains("peninsular-architecture"));
+        assert!(topic.source.contains("peninsular-rust"));
+        run(Some("skills"), false).unwrap();
     }
 }

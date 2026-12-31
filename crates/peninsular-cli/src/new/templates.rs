@@ -67,6 +67,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {{
 /// Return the contents of the generated `src/lib.rs`.
 pub fn lib_rs() -> &'static str {
     r#"//! Peninsular application library.
+//!
+//! Agent skills live in `.agents/skills/`; refresh them with
+//! `peninsular skills install`.
 
 pub mod controllers;
 pub mod jobs;

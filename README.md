@@ -36,6 +36,20 @@ For architecture decisions, deep-dives, and worked examples, see the
 [`docs/`](./docs) directory. Locked design decisions are recorded in
 [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
+## Agent skills
+
+The CLI embeds two agent skills — `peninsular-architecture` and
+`peninsular-rust` — and installs them under `.agents/skills/<name>/SKILL.md` in
+every app it scaffolds. List, install, or check them with:
+
+```sh
+peninsular skills list
+peninsular skills install
+peninsular skills install --check
+```
+
+See [`docs/skills.md`](./docs/skills.md) for what each skill covers.
+
 ## Quick start
 
 Install the CLI from crates.io:
@@ -71,6 +85,9 @@ Open `http://127.0.0.1:3000` in your browser.
 - `peninsular seed` — apply pending migrations and run the app's seed hook (`src/seeds.rs`).
 - `peninsular test [name]` — run tests, with optional `--watch` or `--coverage`.
 - `peninsular docs [topic]` — read built-in documentation.
+- `peninsular skills list` — list the bundled agent skills.
+- `peninsular skills install [--check]` — install the bundled agent skills
+  under `.agents/skills/`, or check them for drift without writing.
 - `peninsular jobs` — run the background job worker.
 - `peninsular generate controller <name>` — scaffold a controller module.
 - `peninsular generate job <name>` — scaffold a background job.

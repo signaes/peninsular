@@ -67,6 +67,26 @@ pub(crate) enum Cli {
         #[command(subcommand)]
         kind: GenerateKind,
     },
+
+    /// Manage the agent skills bundled with the CLI.
+    Skills {
+        /// Skill action to perform.
+        #[command(subcommand)]
+        action: SkillsAction,
+    },
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum SkillsAction {
+    /// List the bundled agent skills.
+    List,
+
+    /// Install the bundled agent skills into `.agents/skills/` in the current app.
+    Install {
+        /// Report missing or drifted skills and exit non-zero without writing.
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -151,6 +171,33 @@ mod tests {
             Cli::Generate {
                 kind: GenerateKind::Job { name }
             } if name == "SendEmail"
+        ));
+    }
+
+    #[test]
+    fn parses_skills_subcommands() {
+        let list = Cli::try_parse_from(["peninsular", "skills", "list"]).unwrap();
+        assert!(matches!(
+            list,
+            Cli::Skills {
+                action: SkillsAction::List
+            }
+        ));
+
+        let install = Cli::try_parse_from(["peninsular", "skills", "install"]).unwrap();
+        assert!(matches!(
+            install,
+            Cli::Skills {
+                action: SkillsAction::Install { check: false }
+            }
+        ));
+
+        let check = Cli::try_parse_from(["peninsular", "skills", "install", "--check"]).unwrap();
+        assert!(matches!(
+            check,
+            Cli::Skills {
+                action: SkillsAction::Install { check: true }
+            }
         ));
     }
 

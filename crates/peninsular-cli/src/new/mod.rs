@@ -70,30 +70,43 @@ pub fn convert(root: &Path, name: Option<&str>) -> Result<()> {
 }
 
 fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<()> {
-    let files: [(&str, String); 19] = [
-        ("Cargo.toml", cargo_toml(name)),
-        ("Peninsular.toml", peninsular_toml(name)),
-        ("src/main.rs", main_rs(name)),
-        ("src/lib.rs", lib_rs().to_string()),
-        ("src/controllers.rs", controllers_rs().to_string()),
-        ("src/models.rs", models_rs().to_string()),
-        ("src/views.rs", views_rs().to_string()),
-        ("src/jobs.rs", jobs_rs().to_string()),
-        ("src/bin/jobs.rs", bin_jobs_rs(name)),
-        ("src/seeds.rs", seeds_rs().to_string()),
-        ("src/bin/seed.rs", bin_seed_rs(name)),
-        ("app/views/insular.json", insular_json().to_string()),
+    let mut files: Vec<(String, String)> = vec![
+        ("Cargo.toml".to_string(), cargo_toml(name)),
+        ("Peninsular.toml".to_string(), peninsular_toml(name)),
+        ("src/main.rs".to_string(), main_rs(name)),
+        ("src/lib.rs".to_string(), lib_rs().to_string()),
         (
-            "app/views/layouts/application.html",
+            "src/controllers.rs".to_string(),
+            controllers_rs().to_string(),
+        ),
+        ("src/models.rs".to_string(), models_rs().to_string()),
+        ("src/views.rs".to_string(), views_rs().to_string()),
+        ("src/jobs.rs".to_string(), jobs_rs().to_string()),
+        ("src/bin/jobs.rs".to_string(), bin_jobs_rs(name)),
+        ("src/seeds.rs".to_string(), seeds_rs().to_string()),
+        ("src/bin/seed.rs".to_string(), bin_seed_rs(name)),
+        (
+            "app/views/insular.json".to_string(),
+            insular_json().to_string(),
+        ),
+        (
+            "app/views/layouts/application.html".to_string(),
             layout_html().to_string(),
         ),
-        ("app/views/pages/index.html", index_html().to_string()),
-        ("migrations/sqlite/.gitkeep", String::new()),
-        ("tests/controllers/.gitkeep", String::new()),
-        ("tests/jobs/.gitkeep", String::new()),
-        ("tests/models/.gitkeep", String::new()),
-        ("tests/integration/.gitkeep", String::new()),
+        (
+            "app/views/pages/index.html".to_string(),
+            index_html().to_string(),
+        ),
+        ("migrations/sqlite/.gitkeep".to_string(), String::new()),
+        ("tests/controllers/.gitkeep".to_string(), String::new()),
+        ("tests/jobs/.gitkeep".to_string(), String::new()),
+        ("tests/models/.gitkeep".to_string(), String::new()),
+        ("tests/integration/.gitkeep".to_string(), String::new()),
     ];
+
+    for skill in crate::skills::SKILLS {
+        files.push((crate::skills::destination(&skill), skill.source.to_string()));
+    }
 
     if preserve_existing {
         merge_gitignore(project_root)?;
@@ -102,12 +115,12 @@ fn scaffold(project_root: &Path, name: &str, preserve_existing: bool) -> Result<
     }
 
     for (relative, content) in files {
-        let path = project_root.join(relative);
+        let path = project_root.join(&relative);
         if preserve_existing && path.exists() {
             tracing::info!("keeping existing {}", path.display());
             continue;
         }
-        write_file(project_root, relative, &content)?;
+        write_file(project_root, &relative, &content)?;
     }
 
     Ok(())
@@ -210,6 +223,12 @@ mod tests {
         assert!(project.join("tests/jobs/.gitkeep").exists());
         assert!(project.join("tests/models/.gitkeep").exists());
         assert!(project.join("tests/integration/.gitkeep").exists());
+        for skill in crate::skills::SKILLS {
+            let path = project.join(crate::skills::destination(&skill));
+            assert_eq!(fs::read_to_string(path).unwrap(), skill.source);
+        }
+        let lib = fs::read_to_string(project.join("src/lib.rs")).unwrap();
+        assert!(lib.contains(".agents/skills/"));
     }
 
     #[test]
@@ -235,6 +254,10 @@ mod tests {
         let gitignore = fs::read_to_string(root.path().join(".gitignore")).unwrap();
         assert!(gitignore.starts_with("dist/\n"));
         assert!(gitignore.contains("/target\n"));
+        for skill in crate::skills::SKILLS {
+            let path = root.path().join(crate::skills::destination(&skill));
+            assert_eq!(fs::read_to_string(path).unwrap(), skill.source);
+        }
     }
 
     #[test]

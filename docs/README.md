@@ -23,3 +23,5 @@ Locked design decisions and milestone plans live in
   and safe-method rejection.
 - [Password resets](./password_resets.md) — secure token-based password reset
   flow.
+- [Agent skills](./skills.md) — bundled agent skills and the
+  `peninsular skills install` command.

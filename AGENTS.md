@@ -186,6 +186,7 @@
 - `crates/peninsular-cli` — the `peninsular` binary (`new`, `convert`, `serve`, `migrate`, `test`, `docs`, `jobs`, `generate`).
 - `examples/hello` — demo app exercising auth, password reset, repositories, and background jobs.
 - `docs/` — user-facing guides; `ARCHITECTURE.md` — locked design record; `trailchart/main/` — file-mode board.
+- `skills/` — agent skills embedded in the CLI and installed into `.agents/skills/`; see [`docs/skills.md`](./docs/skills.md).
 - Sibling crates `insular` and `mrk*` are wired through workspace paths and `[patch.crates-io]`.
 
 ## Domain invariants and gotchas
