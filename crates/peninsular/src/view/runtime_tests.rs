@@ -1004,3 +1004,25 @@ fn runtime_islands_inject_assets_and_bootstrap() {
     assert_eq!(manifest.resolve_request_path("/islands/"), None);
     assert_eq!(manifest.resolve_request_path("/islands/../secret"), None);
 }
+
+#[test]
+fn runtime_page_keeps_inline_motion_declarations() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(
+        root.join("pages/motion.html"),
+        r#"<link rel="insular-import" href="insular:motion"><motion as="div" initial="{{ { opacity: 0 } }}" animate="{{ { opacity: 1 } }}"><p>{{ label }}</p></motion>"#,
+    )
+    .unwrap();
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(
+        &view,
+        "motion",
+        serde_json::json!({"title": "Motion", "label": "Hi"}),
+    );
+
+    assert!(html.contains("data-insular-motion"), "{html}");
+    assert!(html.contains(r#"style="opacity:0""#), "{html}");
+    assert!(!html.contains("data-insular-motion-style"), "{html}");
+}
