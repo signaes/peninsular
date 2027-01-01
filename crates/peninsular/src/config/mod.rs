@@ -126,13 +126,25 @@ impl Config {
         let _ = dotenvy::from_filename(root.join(".env"));
         let _ = dotenvy::dotenv();
 
+        Self::load_from_with_env(root, &loader::ProcessEnv)
+    }
+
+    /// Load configuration using an explicit environment source.
+    ///
+    /// Reads `Peninsular.toml` and the environment-specific override file under
+    /// `root`, applying defaults and environment overrides from `vars` without
+    /// touching process environment variables or `.env` files.
+    pub(crate) fn load_from_with_env(
+        root: &Path,
+        vars: &dyn loader::EnvSource,
+    ) -> Result<Self, ConfigError> {
         let file = loader::read_config_file(root)?;
-        let env = loader::detect_environment(&file);
+        let env = loader::detect_environment(&file, vars);
         let override_file = loader::read_env_config_file(root, env)?;
 
         let merged = loader::merge_configs(file, override_file);
         let mut config = loader::apply_defaults(merged, env, root);
-        loader::apply_env_overrides(&mut config)?;
+        loader::apply_env_overrides(&mut config, vars)?;
 
         Ok(config)
     }
@@ -305,8 +317,14 @@ database_url = "sqlite:./db/custom_jobs.db"
         assert_eq!(config.jobs_database_url, "sqlite:./db/custom_jobs.db");
     }
 
+    fn env_map(entries: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect()
+    }
+
     #[test]
-    #[serial]
     fn load_applies_environment_specific_override() {
         let root = tempfile::tempdir().unwrap();
 
@@ -331,17 +349,16 @@ url = "sqlite:./test.db"
 "#,
         );
 
-        temp_env::with_var("PENINSULAR_ENV", Some("test"), || {
-            let config = Config::load_from(root.path()).unwrap();
+        let config =
+            Config::load_from_with_env(root.path(), &env_map(&[("PENINSULAR_ENV", "test")]))
+                .unwrap();
 
-            assert_eq!(config.env, Environment::Test);
-            assert_eq!(config.database_url, "sqlite:./test.db");
-            assert_eq!(config.name, "blog");
-        });
+        assert_eq!(config.env, Environment::Test);
+        assert_eq!(config.database_url, "sqlite:./test.db");
+        assert_eq!(config.name, "blog");
     }
 
     #[test]
-    #[serial]
     fn load_applies_env_var_overrides() {
         let root = tempfile::tempdir().unwrap();
 
@@ -354,29 +371,22 @@ url = "sqlite:./dev.db"
 "#,
         );
 
-        temp_env::with_vars(
-            vec![
-                ("PENINSULAR_DATABASE_URL", Some("postgres://localhost/app")),
-                (
-                    "PENINSULAR_JOBS_DATABASE_URL",
-                    Some("postgres://localhost/jobs"),
-                ),
-                ("PENINSULAR_BIND", Some("127.0.0.1:9000")),
-                ("PENINSULAR_SECRET_KEY", Some("from-env")),
-                ("PENINSULAR_COOKIE_NAME", Some("from_env_cookie")),
-                ("PENINSULAR_DEFAULT_PER_PAGE", Some("50")),
-            ],
-            || {
-                let config = Config::load_from(root.path()).unwrap();
+        let vars = env_map(&[
+            ("PENINSULAR_DATABASE_URL", "postgres://localhost/app"),
+            ("PENINSULAR_JOBS_DATABASE_URL", "postgres://localhost/jobs"),
+            ("PENINSULAR_BIND", "127.0.0.1:9000"),
+            ("PENINSULAR_SECRET_KEY", "from-env"),
+            ("PENINSULAR_COOKIE_NAME", "from_env_cookie"),
+            ("PENINSULAR_DEFAULT_PER_PAGE", "50"),
+        ]);
+        let config = Config::load_from_with_env(root.path(), &vars).unwrap();
 
-                assert_eq!(config.database_url, "postgres://localhost/app");
-                assert_eq!(config.jobs_database_url, "postgres://localhost/jobs");
-                assert_eq!(config.bind, "127.0.0.1:9000");
-                assert_eq!(config.secret_key, "from-env");
-                assert_eq!(config.cookie_name, "from_env_cookie");
-                assert_eq!(config.default_per_page, 50);
-            },
-        );
+        assert_eq!(config.database_url, "postgres://localhost/app");
+        assert_eq!(config.jobs_database_url, "postgres://localhost/jobs");
+        assert_eq!(config.bind, "127.0.0.1:9000");
+        assert_eq!(config.secret_key, "from-env");
+        assert_eq!(config.cookie_name, "from_env_cookie");
+        assert_eq!(config.default_per_page, 50);
     }
 
     #[test]
@@ -415,22 +425,23 @@ default_locale = "pt-BR"
     }
 
     #[test]
-    #[serial]
     fn load_rejects_invalid_default_per_page_override() {
         let root = tempfile::tempdir().unwrap();
 
         for value in ["0", "not-a-number"] {
-            temp_env::with_var("PENINSULAR_DEFAULT_PER_PAGE", Some(value), || {
-                let err = Config::load_from(root.path()).unwrap_err();
+            let err = Config::load_from_with_env(
+                root.path(),
+                &env_map(&[("PENINSULAR_DEFAULT_PER_PAGE", value)]),
+            )
+            .unwrap_err();
 
-                assert!(matches!(
-                    err,
-                    ConfigError::InvalidEnvVar {
-                        name: "PENINSULAR_DEFAULT_PER_PAGE",
-                        ..
-                    }
-                ));
-            });
+            assert!(matches!(
+                err,
+                ConfigError::InvalidEnvVar {
+                    name: "PENINSULAR_DEFAULT_PER_PAGE",
+                    ..
+                }
+            ));
         }
     }
 
