@@ -1,17 +1,43 @@
 //! Internal helpers for loading and merging configuration sources.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
 use std::time::Duration;
 
 use crate::config::file::ConfigFile;
 use crate::config::{Config, ConfigError, Environment};
 use crate::jobs::QueueConfig;
 
-pub(crate) fn detect_environment(file: &ConfigFile) -> Environment {
-    std::env::var("PENINSULAR_ENV")
-        .or_else(|_| std::env::var("APP_ENV"))
-        .ok()
+/// Source of environment variables read while loading configuration.
+///
+/// Production reads the process environment through [`ProcessEnv`]; tests and
+/// embedded loaders pass an explicit map so environment overrides never race
+/// across parallel tests.
+pub(crate) trait EnvSource {
+    /// Read one environment variable by name.
+    fn var(&self, name: &str) -> Option<String>;
+}
+
+/// Process environment backed [`EnvSource`], used by [`Config::load_from`].
+///
+/// [`Config::load_from`]: crate::config::Config::load_from
+pub(crate) struct ProcessEnv;
+
+impl EnvSource for ProcessEnv {
+    fn var(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
+impl EnvSource for BTreeMap<String, String> {
+    fn var(&self, name: &str) -> Option<String> {
+        self.get(name).cloned()
+    }
+}
+
+pub(crate) fn detect_environment(file: &ConfigFile, vars: &dyn EnvSource) -> Environment {
+    vars.var("PENINSULAR_ENV")
+        .or_else(|| vars.var("APP_ENV"))
         .and_then(|name| Environment::from_name(&name))
         .or_else(|| {
             file.application
@@ -152,28 +178,31 @@ fn resolve_path(root: &Path, path: &Path) -> PathBuf {
     }
 }
 
-pub(crate) fn apply_env_overrides(config: &mut Config) -> Result<(), ConfigError> {
-    if let Ok(url) = std::env::var("PENINSULAR_DATABASE_URL") {
+pub(crate) fn apply_env_overrides(
+    config: &mut Config,
+    vars: &dyn EnvSource,
+) -> Result<(), ConfigError> {
+    if let Some(url) = vars.var("PENINSULAR_DATABASE_URL") {
         config.database_url = url;
     }
 
-    if let Ok(url) = std::env::var("PENINSULAR_JOBS_DATABASE_URL") {
+    if let Some(url) = vars.var("PENINSULAR_JOBS_DATABASE_URL") {
         config.jobs_database_url = url;
     }
 
-    if let Ok(bind) = std::env::var("PENINSULAR_BIND") {
+    if let Some(bind) = vars.var("PENINSULAR_BIND") {
         config.bind = bind;
     }
 
-    if let Ok(secret) = std::env::var("PENINSULAR_SECRET_KEY") {
+    if let Some(secret) = vars.var("PENINSULAR_SECRET_KEY") {
         config.secret_key = secret;
     }
 
-    if let Ok(name) = std::env::var("PENINSULAR_COOKIE_NAME") {
+    if let Some(name) = vars.var("PENINSULAR_COOKIE_NAME") {
         config.cookie_name = name;
     }
 
-    if let Ok(value) = std::env::var("PENINSULAR_SECURE_COOKIES") {
+    if let Some(value) = vars.var("PENINSULAR_SECURE_COOKIES") {
         config.secure_cookies = value
             .parse::<bool>()
             .map_err(|_| ConfigError::InvalidEnvVar {
@@ -182,7 +211,7 @@ pub(crate) fn apply_env_overrides(config: &mut Config) -> Result<(), ConfigError
             })?;
     }
 
-    if let Ok(value) = std::env::var("PENINSULAR_DEFAULT_PER_PAGE") {
+    if let Some(value) = vars.var("PENINSULAR_DEFAULT_PER_PAGE") {
         let per_page = value
             .parse::<u32>()
             .ok()
