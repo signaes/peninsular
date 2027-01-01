@@ -38,5 +38,4 @@ base64 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-temp-env = { workspace = true }
 serial_test = { workspace = true }
