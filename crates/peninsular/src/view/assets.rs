@@ -80,7 +80,8 @@ impl AssetManifest {
     /// Accepts the logical tokens URL, its built URL, `/static/<name>` logical
     /// names from the manifest, `/static/<built>` paths, `/components/<name>`
     /// logical and built paths from the manifest, and generated
-    /// `/salt-<hash>.js` runtime bundles written under `dist` at render time.
+    /// `/salt-<hash>.js` and `/motion-<hash>.js` runtime bundles written under
+    /// `dist` at render time.
     /// Returns `None` for paths outside the served asset namespace.
     pub(crate) fn resolve_request_path(&self, request_path: &str) -> Option<String> {
         if let Some(tokens) = self.tokens.as_deref()
@@ -89,7 +90,11 @@ impl AssetManifest {
             return Some(tokens.trim_start_matches('/').to_string());
         }
 
-        if let Some(name) = salt_bundle_name(request_path) {
+        if let Some(name) = runtime_bundle_name(request_path, "salt-") {
+            return Some(name.to_string());
+        }
+
+        if let Some(name) = runtime_bundle_name(request_path, "motion-") {
             return Some(name.to_string());
         }
 
@@ -133,10 +138,11 @@ fn is_safe_relative_path(relative: &str) -> bool {
             .all(|component| matches!(component, std::path::Component::Normal(_)))
 }
 
-/// Return the file name when `request_path` names a top-level salt bundle.
-fn salt_bundle_name(request_path: &str) -> Option<&str> {
+/// Return the file name when `request_path` names a top-level runtime bundle
+/// with the given prefix (`salt-<hash>.js` or `motion-<hash>.js`).
+fn runtime_bundle_name<'a>(request_path: &'a str, prefix: &str) -> Option<&'a str> {
     let name = request_path.strip_prefix('/')?;
-    let hash = name.strip_prefix("salt-")?.strip_suffix(".js")?;
+    let hash = name.strip_prefix(prefix)?.strip_suffix(".js")?;
     let is_hash = !hash.is_empty() && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
 
     is_hash.then_some(name)

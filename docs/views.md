@@ -100,6 +100,9 @@ fallback, so the framework serves them without any application route and
 - `/salt-<hash>.js` is served from `<views root>/dist/salt-<hash>.js` as
   `text/javascript`. Salt bundles are generated at render time and are not
   listed in `dist/assets.json`.
+- `/motion-<hash>.js` is served from `<views root>/dist/motion-<hash>.js` as
+  `text/javascript`. Motion bundles are generated at render time and are not
+  listed in `dist/assets.json`.
 - `/components/<name>` is served from `<views root>/dist/components/<name>`.
   A component asset's logical URL (`/components/<stem>.js` or
   `/components/<stem>.css`) resolves through `dist/assets.json` to its hashed
@@ -197,6 +200,42 @@ write a bundle. The asset fallback serves `/salt-<hash>.js` from
 `<views root>/dist/` as `text/javascript`; an unknown bundle name answers 404,
 and a missing `dist` directory does not panic (a full page with salt usage
 creates `dist` when it writes the bundle).
+
+## Motion runtime
+
+Full pages rendered at runtime honor insular's `motion.styles` setting in
+`insular.json`: the default is `"stylesheet"`, and `{"motion": {"styles":
+"inline"}}` opts into inline declarations (the documented CSS-05 exception).
+
+In stylesheet mode, rendered motion elements carry
+`data-insular-motion-style="<id>"` attributes and no motion `style=`
+attribute. Because a per-request host cannot precompute a static per-page
+stylesheet asset, Peninsular collects the motion declarations from the
+rendered page nodes and injects a per-response
+`<style data-insular-motion-rules>[data-insular-motion-style="<id>"]{…}</style>`
+block as the first child of `<head>`, before the design-tokens link and the
+layout's author stylesheets, so author CSS overrides initial motion values by
+source order. A page without motion elements gets no rules block; inline mode
+keeps inline declarations and emits no rules block.
+
+A page whose rendered nodes use motion also receives the reduced-motion and
+no-JavaScript safety styles (`<style data-insular-motion-styles>` plus
+`<noscript><style>`) and the tree-shaken motion client bundle, named
+deterministically as `motion-<hash>.js`, written under `<views root>/dist/`,
+and linked before `</body>`:
+
+```html
+<script type="module" src="/motion-<hash>.js"></script>
+```
+
+Pages without motion write no bundle and get none of the motion rules,
+safety styles or script tags. Component fragments (`render_component`,
+`Fragment::from_template`) render with the configured motion style mode but do
+not inject rules, safety styles or the bundle; like insular's `ViewEngine`,
+they rely on the motion runtime applying initial declarations inline on mount
+so bridge or SSR swaps without a matching page rule start correctly. The asset
+fallback serves `/motion-<hash>.js` from `<views root>/dist/` as
+`text/javascript`; an unknown bundle name answers 404.
 
 ## Development live reload
 

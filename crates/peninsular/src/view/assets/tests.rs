@@ -268,3 +268,30 @@ fn resolve_request_path_serves_top_level_salt_bundles_only() {
         Some("static/salt-abc.js".to_string())
     );
 }
+
+#[test]
+fn resolve_request_path_serves_top_level_motion_bundles_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = AssetManifest::load(dir.path()).unwrap();
+
+    assert_eq!(
+        manifest.resolve_request_path("/motion-0123456789abcdef.js"),
+        Some("motion-0123456789abcdef.js".to_string())
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/motion-abc.js"),
+        Some("motion-abc.js".to_string())
+    );
+    assert_eq!(manifest.resolve_request_path("/motion-.js"), None);
+    assert_eq!(manifest.resolve_request_path("/motion-nothex.js"), None);
+    assert_eq!(manifest.resolve_request_path("/motion-abc.css"), None);
+    assert_eq!(manifest.resolve_request_path("/motion-abc.js/extra"), None);
+    assert_eq!(
+        manifest.resolve_request_path("/motion-abc.js/../secret"),
+        None
+    );
+    assert_eq!(
+        manifest.resolve_request_path("/static/motion-abc.js"),
+        Some("static/motion-abc.js".to_string())
+    );
+}

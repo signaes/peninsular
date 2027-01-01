@@ -65,6 +65,7 @@ impl Page {
             &rendered.component_script_urls,
         );
         let nodes = super::islands::inject_island_assets(view, nodes);
+        let nodes = super::motion::inject_motion(view, nodes)?;
         let nodes = super::salt::inject_salt_script(view, nodes)?;
         let nodes = super::reload::inject_reload_script(nodes, view.live_reload_enabled());
 
