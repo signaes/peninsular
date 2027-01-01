@@ -10,7 +10,7 @@ familiar from larger frameworks while staying close to Axum escape hatches.
 
 ## Status
 
-Pre-alpha (`0.1.0-alpha.10`): the API changes between releases; expect breakage.
+Pre-alpha (`0.1.0-alpha.11`): the API changes between releases; expect breakage.
 
 - **M0** — workspace, config, database connection, migrations, `Model` +
   `#[derive(CrudModel)]`, `Controller` routing, views, sessions, CSRF, auth
@@ -55,7 +55,7 @@ See [`docs/skills.md`](./docs/skills.md) for what each skill covers.
 Install the CLI from crates.io:
 
 ```sh
-cargo install peninsular-cli --version 0.1.0-alpha.10
+cargo install peninsular-cli --version 0.1.0-alpha.11
 ```
 
 Create a new app and start the dev server:
