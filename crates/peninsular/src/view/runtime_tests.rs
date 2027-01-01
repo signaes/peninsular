@@ -1005,15 +1005,25 @@ fn runtime_islands_inject_assets_and_bootstrap() {
     assert_eq!(manifest.resolve_request_path("/islands/../secret"), None);
 }
 
+const MOTION_PAGE: &str = r#"<link rel="insular-import" href="insular:motion"><motion as="div" initial="{{ { opacity: 0 } }}" animate="{{ { opacity: 1 } }}"><p>{{ label }}</p></motion>"#;
+
+fn write_motion_page(root: &std::path::Path) {
+    std::fs::write(root.join("pages/motion.html"), MOTION_PAGE).unwrap();
+}
+
+fn motion_script_src(html: &str) -> &str {
+    let marker = "src=\"/motion-";
+    let start = html.find(marker).expect("motion bundle script") + "src=\"/".len();
+    let end = html[start..].find('"').expect("script src end") + start;
+
+    &html[start..end]
+}
+
 #[test]
-fn runtime_page_keeps_inline_motion_declarations() {
+fn runtime_page_emits_stylesheet_motion_rules_safety_styles_and_bundle() {
     let dir = views_fixture();
     let root = dir.path().join("views");
-    std::fs::write(
-        root.join("pages/motion.html"),
-        r#"<link rel="insular-import" href="insular:motion"><motion as="div" initial="{{ { opacity: 0 } }}" animate="{{ { opacity: 1 } }}"><p>{{ label }}</p></motion>"#,
-    )
-    .unwrap();
+    write_motion_page(&root);
 
     let view = View::load(&root).unwrap();
     let html = render_page_html(
@@ -1022,7 +1032,120 @@ fn runtime_page_keeps_inline_motion_declarations() {
         serde_json::json!({"title": "Motion", "label": "Hi"}),
     );
 
-    assert!(html.contains("data-insular-motion"), "{html}");
+    assert!(html.contains("data-insular-motion-style=\""), "{html}");
+    assert!(!html.contains(r#"style="opacity:0""#), "{html}");
+    assert!(html.contains("<style data-insular-motion-rules>"), "{html}");
+    assert!(html.contains("[data-insular-motion-style=\""), "{html}");
+    assert!(html.contains("{opacity:0}"), "{html}");
+    assert!(html.contains("data-insular-motion-styles"), "{html}");
+    assert!(html.contains("<noscript><style>"), "{html}");
+
+    let rules_pos = html.find("data-insular-motion-rules").unwrap();
+    let head_end = html.find("</head>").unwrap();
+    let author_pos = html.find("rel=\"stylesheet\"").unwrap();
+    assert!(rules_pos < head_end, "{html}");
+    assert!(rules_pos < author_pos, "{html}");
+
+    let src = motion_script_src(&html);
+    assert!(src.starts_with("motion-") && src.ends_with(".js"), "{src}");
+    assert!(src.len() == "motion-".len() + 16 + ".js".len(), "{src}");
+    assert!(
+        root.join("dist").join(src).is_file(),
+        "missing bundle {src}"
+    );
+
+    let manifest = AssetManifest::default();
+    assert_eq!(
+        manifest.resolve_request_path(&format!("/{src}")),
+        Some(src.to_string())
+    );
+}
+
+#[test]
+fn runtime_page_honors_inline_motion_style_mode() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(
+        root.join("insular.json"),
+        r#"{"layout": "application", "motion": {"styles": "inline"}}"#,
+    )
+    .unwrap();
+    write_motion_page(&root);
+
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(
+        &view,
+        "motion",
+        serde_json::json!({"title": "Motion", "label": "Hi"}),
+    );
+
     assert!(html.contains(r#"style="opacity:0""#), "{html}");
-    assert!(!html.contains("data-insular-motion-style"), "{html}");
+    assert!(!html.contains("data-insular-motion-style=\""), "{html}");
+    assert!(!html.contains("data-insular-motion-rules"), "{html}");
+    assert!(html.contains("data-insular-motion-styles"), "{html}");
+    assert!(html.contains("src=\"/motion-"), "{html}");
+}
+
+#[test]
+fn runtime_page_without_motion_emits_no_motion_assets() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    let view = View::load(&root).unwrap();
+    let html = render_page_html(&view, "hello", serde_json::json!({"title": "Hello"}));
+
+    assert!(!html.contains("data-insular-motion"), "{html}");
+    assert!(!html.contains("src=\"/motion-"), "{html}");
+    assert!(!root.join("dist").exists());
+}
+
+#[test]
+fn runtime_component_fragment_follows_motion_style_mode() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    std::fs::write(
+        root.join("components/motion-box.html"),
+        r#"<link rel="insular-import" href="insular:motion"><motion as="div" initial="{{ { opacity: 0 } }}" animate="{{ { opacity: 1 } }}"><slot></slot></motion>"#,
+    )
+    .unwrap();
+
+    let view = View::load(&root).unwrap();
+    let fragment = view
+        .render_component("motion-box", serde_json::json!({}))
+        .unwrap();
+    let html = insular::render_nodes(&fragment.nodes);
+    assert!(html.contains("data-insular-motion-style=\""), "{html}");
+    assert!(!html.contains("data-insular-motion-rules"), "{html}");
+    assert!(!html.contains("data-insular-motion-styles"), "{html}");
+
+    std::fs::write(
+        root.join("insular.json"),
+        r#"{"layout": "application", "motion": {"styles": "inline"}}"#,
+    )
+    .unwrap();
+    let view = View::load(&root).unwrap();
+    let fragment = view
+        .render_component("motion-box", serde_json::json!({}))
+        .unwrap();
+    let html = insular::render_nodes(&fragment.nodes);
+    assert!(html.contains(r#"style="opacity:0""#), "{html}");
+    assert!(!html.contains("data-insular-motion-style=\""), "{html}");
+}
+
+#[test]
+fn runtime_page_reports_motion_bundle_write_failure() {
+    let dir = views_fixture();
+    let root = dir.path().join("views");
+    write_motion_page(&root);
+    std::fs::write(root.join("dist"), "not a directory").unwrap();
+
+    let view = View::load(&root).unwrap();
+    let err = view
+        .render_page(
+            "motion",
+            serde_json::json!({"title": "Motion", "label": "Hi"}),
+        )
+        .unwrap_err();
+
+    assert!(matches!(err, ViewError::AssetWrite { .. }));
+    assert!(err.to_string().contains("asset write error"));
 }

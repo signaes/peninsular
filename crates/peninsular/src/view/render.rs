@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use insular::insular_core::template::Aliases;
-use insular::insular_core::template::motion::MotionStyleMode;
 use insular::insular_core::template::render::Context;
 use insular::{Diagnostic, PageAnalysis, Props, Slots, Template, ViewEngine, ViewEngineError};
 
@@ -104,9 +103,7 @@ pub(crate) fn render_page_with_components(
     let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
-        // Peninsular renders runtime pages without insular's generated
-        // per-page motion stylesheet, so it keeps inline initial declarations.
-        motion_styles: MotionStyleMode::Inline,
+        motion_styles: view.engine().config().motion.styles,
     };
 
     let nodes = match &layout_template {
@@ -163,9 +160,7 @@ pub fn render_component(
     let functions = functions_for(view, context);
     let ctx = Context {
         functions: &functions,
-        // Peninsular renders runtime pages without insular's generated
-        // per-page motion stylesheet, so it keeps inline initial declarations.
-        motion_styles: MotionStyleMode::Inline,
+        motion_styles: view.engine().config().motion.styles,
     };
 
     Ok(template.nodes_with_context(&render_props, &Slots::default(), &ctx))

@@ -15,6 +15,7 @@ mod component_assets;
 mod functions;
 mod islands;
 mod manifest_cache;
+mod motion;
 mod page;
 mod props;
 pub(crate) mod reload;
